@@ -36,8 +36,8 @@ CSS = """
 .bar.minus { right: 50%; border-radius: 4px 0 0 4px; }
 .bar.plus { left: 50%; border-radius: 0 4px 4px 0; }
 .value {
-  flex: 0 0 62px; text-align: right; font-size: 13px; font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  flex: 0 0 74px; text-align: right; white-space: nowrap; font-size: 13px;
+  font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .said {
   flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap;

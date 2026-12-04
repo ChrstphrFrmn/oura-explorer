@@ -112,7 +112,7 @@ def top_card(con):
     count, first, last = night_summary(con)
     with st.container(horizontal=True, gap=28, height="stretch"):
         with st.container(
-            width=180, height="stretch", vertical_alignment="distribute", gap=8
+            width=196, height="stretch", vertical_alignment="distribute", gap=8
         ):
             st.html(f'<div class="brand">{brand_name()}</div>')
             with st.container(gap=12):

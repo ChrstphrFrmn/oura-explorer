@@ -80,8 +80,8 @@
 }
 .st-key-outcome label p { font-size: 12px; font-weight: 600; color: #545C6B; }
 .st-key-outcome label { margin-bottom: 3px; min-height: 0; }
-.st-key-outcome [role="group"] { min-height: 40px; border-radius: 10px; }
-.st-key-outcome input { font: 700 20px "Space Grotesk", Inter, sans-serif; color: #161B26; }
+.st-key-outcome [role="group"] { min-height: 36px; border-radius: 10px; }
+.st-key-outcome input { font: 700 15px "Space Grotesk", Inter, sans-serif; color: #161B26; }
 .st-key-show_by [role="group"], .st-key-dates [role="group"] { min-height: 26px; height: 26px; }
 .st-key-show_by input, .st-key-dates input { font-size: 12.5px; font-weight: 500; }
 .st-key-direction [role="radiogroup"] {
@@ -104,3 +104,5 @@
 .st-key-controls [data-testid="stElementContainer"]:has(.hint) { flex: 1 1 auto; min-width: 0; }
 .st-key-controls .hint { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .st-key-outcome input { text-overflow: ellipsis; }
+/* No buttons over the charts: Fullscreen showed a chart alone, at its small size. */
+[data-testid="stElementToolbar"] { display: none; }

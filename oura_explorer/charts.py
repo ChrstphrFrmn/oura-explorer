@@ -24,7 +24,7 @@ DOT, BEST_GUESS, BAND = "#3442B0", "#D85A30", "#EEF0FC"
 # chart has one size, in pixels. A chart left to fit its box would measure the zoomed box
 # and draw itself too big.
 # The weekly chart, beside the picker.
-TREND_WIDTH, TREND_HEIGHT = 457, 143
+TREND_WIDTH, TREND_HEIGHT = 441, 143
 # Box 3's chart: short enough that the tallest box (a look-alike's bedtime row) fits the
 # box without scrolling.
 BOX_WIDTH, BOX_HEIGHT = 491, 142

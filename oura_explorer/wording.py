@@ -724,7 +724,7 @@ PICKER = {
     "efficiency": "Sleep efficiency",
 }
 # Under the weekly chart's title: what its shaded band is.
-BAND_NOTE = "Shaded: your usual range"
+BAND_NOTE = "Shaded: where half your nights fall"
 TREND_TITLE = {
     "rem_min": "Weekly average, minutes of REM",
     "asleep_min": "Weekly average time asleep, hours",
