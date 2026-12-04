@@ -31,7 +31,9 @@ from oura_explorer.wording import (
     PAIR_MARK,
     PICKER,
     SHORT,
+    SHOW_BY,
     TREND_TITLE,
+    WEEKDAY_VERDICT,
     bar_of,
     box,
     chart_words,
@@ -107,7 +109,7 @@ def normal_bedtime(con, days):
 
 def top_card(con):
     """The name, the sleep measure picker and its average night down the left; the
-    export's dates, the Upload button and the weekly chart on the right.
+    export's dates, the Upload button and the chart of averages on the right.
 
     Returns the sleep measure picked.
     """
@@ -126,13 +128,13 @@ def top_card(con):
                 )
                 st.html(average_night(con, outcome))
         with st.container(height="stretch", gap=4):
-            weekly_side(con, outcome, count, first, last)
+            chart_side(con, outcome, count, first, last)
     return outcome
 
 
-def weekly_side(con, outcome, count, first, last):
-    """The right of the top card: the export's dates, the Upload button and the
-    weekly chart, stretched to the card's bottom."""
+def chart_side(con, outcome, count, first, last):
+    """The right of the top card: the export's dates, the Upload button and the chart of
+    averages by week, month or day of week, stretched to the card's bottom."""
     with st.container(
         horizontal=True, vertical_alignment="center", wrap=False, key="export"
     ):
@@ -147,16 +149,20 @@ def weekly_side(con, outcome, count, first, last):
             f'<div class="chart-title">{TREND_TITLE[outcome]}'
             f"<span>{BAND_NOTE}</span></div>"
         )
-        st.selectbox(
+        by = st.selectbox(
             "Show by",
-            ["By week"],
+            SHOW_BY,
             label_visibility="collapsed",
             key="show_by",
-            width=96,
+            width=144,
         )
-    weeks = summary.weekly(con, outcome)
     usual = summary.usual_range(con, outcome)
-    chart = charts.weekly_chart(weeks, outcome, usual)
+    if by == "By day of week":
+        days, differ = summary.by_weekday(con, outcome)
+        chart = charts.weekday_chart(days, outcome, usual, WEEKDAY_VERDICT.get(differ))
+    else:
+        points = summary.monthly if by == "By month" else summary.weekly
+        chart = charts.trend_chart(points(con, outcome), outcome, usual)
     st.altair_chart(chart, width="content", theme=None)
 
 

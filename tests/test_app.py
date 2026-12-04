@@ -66,6 +66,14 @@ def test_shorter_date_ranges_draw(app, direction, dates):
     assert box_html(app)
 
 
+@pytest.mark.parametrize("by", ["By month", "By day of week", "By week"])
+def test_every_way_to_show_the_averages_draws(app, by):
+    """The top card's chart by week, month or day of week."""
+    app.selectbox(key="outcome").select("wake_h")
+    app.selectbox(key="show_by").select(by).run()
+    assert not app.exception
+
+
 def test_the_header_shows_a_logo_when_there_is_one(tmp_path, monkeypatch):
     """No assets/logo.png: the moon and the name. With one: the picture instead."""
     import app as page

@@ -23,7 +23,7 @@ DOT, BEST_GUESS, BAND = "#3442B0", "#D85A30", "#EEF0FC"
 # The page is laid out at 1280 by 720 and zoomed to fit the window (style.css), so each
 # chart has one size, in pixels. A chart left to fit its box would measure the zoomed box
 # and draw itself too big.
-# The weekly chart, beside the picker.
+# The top card's chart, beside the picker.
 TREND_WIDTH, TREND_HEIGHT = 441, 143
 # Box 3's chart: short enough that the tallest box (a look-alike's bedtime row) fits the
 # box without scrolling.
@@ -36,6 +36,8 @@ SHOWN = {
     "bb_steps_k": 1000.0,
     "asleep_min": 1 / 60,
 }
+# The nights of the week, by the day each starts on.
+DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 # Hours after noon as a clock time, for the final wake-up time.
 CLOCK = "timeFormat(datetime(2000, 0, 1, 12, datum.value * 60), '%-I:%M %p')"
 
@@ -139,40 +141,29 @@ def band_end(outcome, value):
     return f"{value:.1f}" if outcome == "asleep_min" else str(half_up(value))
 
 
-def weekly_chart(weeks, outcome, usual):
-    """The weekly averages as a line over the usual range, months along the bottom
-    and the usual range's two ends on the right."""
-    scale = SHOWN.get(outcome, 1.0)
-    weeks = weeks.assign(average=weeks["average"] * scale)
-    low, high = (value * scale for value in usual)
-    ticks = trend_ticks(weeks["average"].min(), weeks["average"].max())
-    start = weeks["week"].min().to_period("M").to_timestamp()
-    last = weeks["week"].max()
-    x = alt.X(
-        "week:T",
-        title=None,
-        scale=alt.Scale(domain=[start.isoformat(), last.isoformat()]),
-        axis=alt.Axis(
-            format="%b",
-            tickCount="month",
-            grid=False,
-            labelFlush=False,
-            labelPadding=8,
-        ),
-    )
-    y_scale = alt.Scale(domain=[ticks[0], ticks[-1]], nice=False)
-    y_axis = alt.Axis(
+def averages_side(values, low, high, outcome):
+    """The side of an averages chart: a scale with round ticks covering the averages and
+    the usual range."""
+    ticks = trend_ticks(min(values.min(), low), max(values.max(), high))
+    scale = alt.Scale(domain=[ticks[0], ticks[-1]], nice=False)
+    axis = alt.Axis(
         title=None, values=ticks, labelOverlap=False, **clock_labels(outcome)
     )
-    band = pd.DataFrame({"week": [start, last], "low": [low] * 2, "high": [high] * 2})
-    usual_range = (
+    return scale, axis
+
+
+def usual_band(x, first, last, low, high, outcome, y_scale, y_axis):
+    """The usual range shaded along x from first to last, and its two ends written on
+    the right."""
+    band = pd.DataFrame({"x": [first, last], "low": [low] * 2, "high": [high] * 2})
+    shaded = (
         alt.Chart(band)
         .mark_area(color=BAND)
         .encode(x=x, y=alt.Y("low:Q", scale=y_scale, axis=y_axis), y2="high:Q")
     )
     ends = pd.DataFrame(
         {
-            "week": [last, last],
+            "x": [last, last],
             "end": [low, high],
             "text": [band_end(outcome, low), band_end(outcome, high)],
         }
@@ -182,10 +173,74 @@ def weekly_chart(weeks, outcome, usual):
         .mark_text(align="left", baseline="middle", dx=6, fontSize=11, color="#3A4499")
         .encode(x=x, y=alt.Y("end:Q", scale=y_scale, axis=y_axis), text="text:N")
     )
+    return shaded, label
+
+
+def trend_chart(points, outcome, usual):
+    """Weekly or monthly averages as a line over the usual range, months along the
+    bottom and the usual range's two ends on the right.
+
+    points: a data frame of dates (weeks dated by their Sunday, or months by their
+    first day) and their averages.
+    """
+    scale = SHOWN.get(outcome, 1.0)
+    points = points.set_axis(["x", "average"], axis=1)
+    points = points.assign(average=points["average"] * scale)
+    low, high = (value * scale for value in usual)
+    y_scale, y_axis = averages_side(points["average"], low, high, outcome)
+    first = points["x"].min().to_period("M").to_timestamp()
+    last = points["x"].max()
+    x = alt.X(
+        "x:T",
+        title=None,
+        scale=alt.Scale(domain=[first.isoformat(), last.isoformat()]),
+        axis=alt.Axis(
+            format="%b",
+            tickCount="month",
+            grid=False,
+            labelFlush=False,
+            labelPadding=8,
+        ),
+    )
     y = alt.Y("average:Q", scale=y_scale, axis=y_axis)
-    trend = alt.Chart(weeks).mark_line(color=DOT, strokeWidth=2.2).encode(x=x, y=y)
-    points = alt.Chart(weeks).mark_circle(color=DOT, size=21, opacity=1)
-    layers = alt.layer(usual_range, label, trend, points.encode(x=x, y=y))
+    trend = alt.Chart(points).mark_line(color=DOT, strokeWidth=2.2).encode(x=x, y=y)
+    points = alt.Chart(points).mark_circle(color=DOT, size=21, opacity=1)
+    band = usual_band(x, first, last, low, high, outcome, y_scale, y_axis)
+    layers = alt.layer(*band, trend, points.encode(x=x, y=y))
+    return styled(layers, TREND_HEIGHT, TREND_WIDTH)
+
+
+def weekday_chart(days, outcome, usual, verdict):
+    """The average for each night of the week as a dot over the usual range, the usual
+    range's two ends on the right, and under the days whether they clearly differ.
+
+    days: a data frame of days (Monday is 1) and their averages. verdict: a line from
+    WEEKDAY_VERDICT, or None for no line.
+    """
+    scale = SHOWN.get(outcome, 1.0)
+    days = days.set_axis(["x", "average"], axis=1)
+    days = days.assign(average=days["average"] * scale)
+    low, high = (value * scale for value in usual)
+    y_scale, y_axis = averages_side(days["average"], low, high, outcome)
+    names = "['', " + ", ".join(f"'{day}'" for day in DAYS) + "][datum.value]"
+    x = alt.X(
+        "x:Q",
+        title=verdict,
+        scale=alt.Scale(domain=[0.5, 7.5], nice=False),
+        axis=alt.Axis(
+            values=list(range(1, 8)),
+            labelExpr=names,
+            grid=False,
+            labelPadding=8,
+            titleColor=MUTED,
+            titleFontWeight=400,
+            titlePadding=6,
+        ),
+    )
+    y = alt.Y("average:Q", scale=y_scale, axis=y_axis)
+    averages = alt.Chart(days).mark_circle(color=DOT, size=64, opacity=1)
+    band = usual_band(x, 0.5, 7.5, low, high, outcome, y_scale, y_axis)
+    layers = alt.layer(*band, averages.encode(x=x, y=y))
     return styled(layers, TREND_HEIGHT, TREND_WIDTH)
 
 

@@ -1,5 +1,11 @@
-"""The top card's numbers for one sleep measure, each from one small database query."""
+"""The top card's numbers for one sleep measure, each from one small database query,
+and whether the nights of the week clearly differ."""
 
+import math
+
+import numpy as np
+
+from oura_explorer.bars import newey_west
 from oura_explorer.load import sql
 
 
@@ -19,6 +25,44 @@ def usual_range(con, measure):
 def weekly(con, measure):
     """The measure's weekly averages, as a data frame of weeks (dated by their Sunday)."""
     return con.cursor().execute(sql("weekly"), {"measure": measure}).df()
+
+
+def monthly(con, measure):
+    """The measure's monthly averages, as a data frame of months (dated by their first
+    day)."""
+    return con.cursor().execute(sql("monthly"), {"measure": measure}).df()
+
+
+def by_weekday(con, measure):
+    """The measure's average for each night of the week, and whether they clearly differ.
+
+    A night is named by the day it starts on, as the weekend row names it. The test,
+    decided before it was run: the measure on six night-of-the-week indicators (Monday
+    the base), Newey-West standard errors with 7 lags as for the rows, nights in date
+    order, and a joint Wald test that all seven averages are equal (chi-square with 6
+    degrees of freedom). They clearly differ when p < 0.05.
+
+    Returns a data frame of days (Monday is 1) and averages, and True or False, or None
+    when some night of the week has too few nights to test.
+    """
+    nights = con.cursor().execute(sql("weekday"), {"measure": measure}).df()
+    days = nights.groupby("day", as_index=False)["value"].mean()
+    days = days.rename(columns={"value": "average"})
+    if nights["day"].value_counts().reindex(range(1, 8), fill_value=0).min() < 2:
+        return days, None
+    y = nights["value"].to_numpy(float)
+    X = np.column_stack(
+        [np.ones(len(y))]
+        + [(nights["day"] == day).to_numpy(float) for day in range(2, 8)]
+    )
+    bread = np.linalg.inv(X.T @ X)
+    slopes = bread @ X.T @ y
+    scores = X * (y - X @ slopes)[:, None]
+    covariance = bread @ newey_west(scores) @ bread
+    gaps = slopes[1:]
+    half = gaps @ np.linalg.solve(covariance[1:, 1:], gaps) / 2
+    p = math.exp(-half) * (1 + half + half**2 / 2)
+    return days, bool(p < 0.05)
 
 
 def hard_level(con):

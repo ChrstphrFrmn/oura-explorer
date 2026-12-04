@@ -729,19 +729,26 @@ PICKER = {
     "sleep_score": "Sleep score",
     "efficiency": "Sleep efficiency",
 }
-# Under the weekly chart's title: what its shaded band is.
+# Under the top card chart's title: what its shaded band is.
 BAND_NOTE = "Shaded: where half your nights fall"
 TREND_TITLE = {
-    "rem_min": "Weekly average, minutes of REM",
-    "asleep_min": "Weekly average time asleep, hours",
-    "deep_min": "Weekly average, minutes of deep sleep",
-    "average_hrv": "Weekly average of your overnight HRV, ms",
-    "lowest_heart_rate": "Weekly average of your lowest heart rate, bpm",
-    "average_heart_rate": "Weekly average of your average heart rate, bpm",
-    "latency_min": "Weekly average, minutes to fall asleep",
-    "wake_h": "Weekly average final wake-up time",
-    "sleep_score": "Weekly average sleep score",
-    "efficiency": "Weekly average sleep efficiency, %",
+    "rem_min": "Average minutes of REM",
+    "asleep_min": "Average time asleep, hours",
+    "deep_min": "Average minutes of deep sleep",
+    "average_hrv": "Average of your overnight HRV, ms",
+    "lowest_heart_rate": "Average of your lowest heart rate, bpm",
+    "average_heart_rate": "Average of your average heart rate, bpm",
+    "latency_min": "Average minutes to fall asleep",
+    "wake_h": "Average final wake-up time",
+    "sleep_score": "Average sleep score",
+    "efficiency": "Average sleep efficiency, %",
+}
+# How the chart can show the averages, and under the nights of the week, whether they
+# clearly differ (summary.by_weekday).
+SHOW_BY = ("By week", "By month", "By day of week")
+WEEKDAY_VERDICT = {
+    True: "Some nights of the week stand out clearly.",
+    False: "No night of the week stands out clearly.",
 }
 # The list: under it on both sides, what its two ends mean, and each row's number's unit.
 FOOTNOTE = "These are links, not proof of cause."
