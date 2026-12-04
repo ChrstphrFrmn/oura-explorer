@@ -46,7 +46,12 @@ class Bar(NamedTuple):
 
 BARS = {
     "last_sleep_h": Bar(
-        "Last night's sleep", 1.0, "per hour more sleep", 0, False, ("last_sleep_h",)
+        "Previous night's sleep",
+        1.0,
+        "per hour more sleep",
+        0,
+        False,
+        ("last_sleep_h",),
     ),
     "weekend": Bar(
         "Weekday or weekend", 1.0, "weekend vs weekday", 0, True, ("weekend",)
@@ -239,7 +244,9 @@ MAIN = "15 days"
 
 
 def lookalikes(nightly):
-    """How closely each pair of the export's bars moves together (|r|), across all nights.
+    """How each pair of the export's bars moves together (the correlation r), across
+    all nights. Two bars from the same stage with |r| of LOOKALIKE_R or more are
+    look-alikes.
 
     Only bars whose own columns vary in this export are in it. A bar whose columns are
     empty, such as workouts for an export without imported heart rate, is left out, so
@@ -251,8 +258,21 @@ def lookalikes(nightly):
         if nightly[list(spec.terms)].nunique().min() > 1
     ]
     columns = [LOOKALIKE_COLUMN.get(bar, bar) for bar in bars]
-    corr = nightly[columns].corr().abs().to_numpy()
+    corr = nightly[columns].corr().to_numpy()
     return pd.DataFrame(corr, index=bars, columns=bars)
+
+
+def lookalikes_in(nightly, everything):
+    """The look-alikes for some of a person's nights, decided once from all of them.
+
+    Which bars are look-alikes is worked out from every night (everything) and reused
+    for any date range (Change 5), so a range can't flip a pair near the cutoff. Only
+    the bars whose columns vary in nightly are kept.
+    """
+    here = lookalikes(nightly).index
+    full = lookalikes(everything)
+    kept = [bar for bar in full.index if bar in here]
+    return full.loc[kept, kept]
 
 
 def held(bar, corr):
@@ -264,9 +284,20 @@ def held(bar, corr):
         if other != bar
         and (
             BARS[other].stage < stage
-            or (BARS[other].stage == stage and corr.loc[bar, other] < LOOKALIKE_R)
+            or (BARS[other].stage == stage and abs(corr.loc[bar, other]) < LOOKALIKE_R)
         )
     ]
+
+
+def partners(bar, corr):
+    """A bar's look-alikes, which it isn't matched on, with how each moves with it (r)."""
+    return {
+        other: float(corr.loc[bar, other])
+        for other in corr.index
+        if other != bar
+        and BARS[other].stage == BARS[bar].stage
+        and abs(corr.loc[bar, other]) >= LOOKALIKE_R
+    }
 
 
 def held_columns(bar, corr):
@@ -289,11 +320,25 @@ def estimate(slope, error):
     }
 
 
+def bar_nights(nightly, outcome, bar, corr, terms=None):
+    """The nights behind a bar, and the usable nights it loses.
+
+    A night is usable when it has the sleep measure, the bar's columns and everything
+    the bar is matched on. A usable night with no other usable night within 15 days is
+    lost. terms replaces the bar's own columns, for the bedtime groups. Returns the
+    nights (those columns, indexed by date) and the lost nights' dates.
+    """
+    columns = [*(terms or BARS[bar].terms), *held_columns(bar, corr)]
+    usable = nightly[[outcome, *columns]].dropna()
+    in_pair = in_a_pair(usable.index)
+    return usable[in_pair], usable.index[~in_pair]
+
+
 def fit_bar(nightly, outcome, bar, corr, compare=MAIN, terms=None, scale=None):
     """One bar: what it's matched on, the nights behind it and, if enough, its terms.
 
-    compare names one of COMPARISONS. Every way uses the same nights: those with
-    another usable night within 15 days. The rest are lost.
+    compare names one of COMPARISONS. Every way uses the same nights (see bar_nights).
+    A yes/no bar also counts its yes nights.
     A bar with too few nights, or a yes/no bar with too few yes nights that can be
     paired with a no night, gets no terms: not enough data.
     terms and scale replace the bar's own columns and unit, for the bedtime groups.
@@ -301,17 +346,17 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN, terms=None, scale=None):
     spec, way = BARS[bar], COMPARISONS[compare]
     terms, scale = list(terms or spec.terms), scale or spec.unit
     matched = held_columns(bar, corr)
-    usable = nightly[[outcome, *terms, *matched]].dropna()
-    in_pair = in_a_pair(usable.index)
-    nights = usable[in_pair]
+    nights, lost = bar_nights(nightly, outcome, bar, corr, terms)
     place = way.place(nights.index)
     result = {
         "held": held(bar, corr),
+        "partners": partners(bar, corr),
         "nights": len(nights),
-        "lost": [f"{night:%Y-%m-%d}" for night in usable.index[~in_pair]],
+        "lost": [f"{night:%Y-%m-%d}" for night in lost],
     }
     enough = len(nights) >= MIN_NIGHTS
     if spec.yes_no:
+        result["yes"] = int((nights[terms[0]] == 1).sum())
         result["paired_yes"] = way.paired_yes(nights[terms[0]].to_numpy(), place)
         enough = enough and result["paired_yes"] >= MIN_PAIRED_YES
     if enough:
@@ -341,15 +386,16 @@ def label(q, p):
     return "Some evidence" if p < 0.05 else "No clear link"
 
 
-def linked_bars(nightly, outcome, compare=MAIN):
+def linked_bars(nightly, outcome, compare=MAIN, corr=None):
     """Every bar for one sleep measure, labelled, plus the bedtime bar's outlier groups.
 
     Labels use Benjamini-Hochberg across every term tested for the sleep measure:
     strong evidence when q < 0.05, some evidence when p < 0.05, else no clear link.
     The groups compare nights more than an hour earlier or later than normal with
-    nights within an hour, matched as the bedtime bar is.
+    nights within an hour, matched as the bedtime bar is. corr gives the look-alikes
+    (see lookalikes_in); by default they come from these nights.
     """
-    corr = lookalikes(nightly)
+    corr = lookalikes(nightly) if corr is None else corr
     bars = {bar: fit_bar(nightly, outcome, bar, corr, compare) for bar in corr.index}
     tested = [term for bar in bars.values() for term in bar.get("terms", {}).values()]
     for term, q in zip(tested, benjamini_hochberg([term["p"] for term in tested])):
@@ -358,7 +404,7 @@ def linked_bars(nightly, outcome, compare=MAIN):
     return {"bars": bars, "groups": groups}
 
 
-def bedtime_breakdown(nightly, outcome, compare=MAIN):
+def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     """Split each side of the bedtime bar into the part through time asleep and the rest.
 
     Going to bed later than normal usually means a shorter night, and a shorter night
@@ -366,12 +412,13 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN):
     is the sum of two parts: the change in time asleep times what an hour of sleep goes
     with, and the rest, which goes with the bedtime at the same length of sleep. Both
     come from the bar's own nights and matching. Returns None for time asleep itself,
-    or when there are too few nights.
+    or when there are too few nights. corr gives the look-alikes, as for linked_bars.
     """
     if outcome == "asleep_min":
         return None
     way, sides = COMPARISONS[compare], list(BARS["bedtime"].terms)
-    matched = held_columns("bedtime", lookalikes(nightly))
+    corr = lookalikes(nightly) if corr is None else corr
+    matched = held_columns("bedtime", corr)
     usable = nightly[[outcome, "asleep_min", *sides, *matched]].dropna()
     nights = usable[in_a_pair(usable.index)]
     if len(nights) < MIN_NIGHTS:

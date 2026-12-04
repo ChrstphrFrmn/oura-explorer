@@ -9,7 +9,6 @@ matched on other next-day things, or on the night's other sleep measures.
 
 from typing import NamedTuple
 
-import numpy as np
 import pandas as pd
 
 from oura_explorer.bars import (
@@ -79,20 +78,43 @@ def next_day(nightly, column):
     return nightly[column].reindex(nightly.index + pd.Timedelta(days=1)).to_numpy()
 
 
-def fit_row(nightly, outcome, column, matched):
-    """One row: the nights behind it and, if there are enough, its estimate."""
-    row, (unit, _) = ROWS[column], SLEEP_UNITS[outcome]
+def matched_columns(nightly):
+    """Every Upstream bar's columns for a night: what each row is matched on."""
+    corr = lookalikes(nightly)
+    return [
+        column for bar in corr.index for column in MATCHED_AS.get(bar, BARS[bar].terms)
+    ]
+
+
+def row_nights(nightly, outcome, column, matched):
+    """The nights behind a row, and the usable nights it loses.
+
+    A night is usable when it has the sleep measure (in steps of SLEEP_UNITS), what
+    the row is matched on and the row's next-day value (as next). A usable night with
+    no other usable night within 15 days is lost.
+    """
+    unit = SLEEP_UNITS[outcome][0]
     frame = pd.concat([nightly[outcome] / unit, nightly[matched]], axis=1)
     frame = frame.assign(next=next_day(nightly, column)).dropna()
     in_pair = in_a_pair(frame.index)
-    nights = frame[in_pair]
+    return frame[in_pair], frame.index[~in_pair]
+
+
+def fit_row(nightly, outcome, column, matched):
+    """One row: the nights behind it and, if there are enough, its estimate.
+
+    A yes/no row also counts its nights followed by a yes.
+    """
+    row = ROWS[column]
+    nights, lost = row_nights(nightly, outcome, column, matched)
     days = day_numbers(nights.index)
     result = {
         "nights": len(nights),
-        "lost": [f"{night:%Y-%m-%d}" for night in frame.index[~in_pair]],
+        "lost": [f"{night:%Y-%m-%d}" for night in lost],
     }
     enough = len(nights) >= MIN_NIGHTS
     if row.yes_no:
+        result["yes"] = int((nights["next"] == 1).sum())
         result["paired_yes"] = paired_yes_nights(nights["next"].to_numpy(), days)
         enough = enough and result["paired_yes"] >= MIN_PAIRED_YES
     if enough:
@@ -111,10 +133,7 @@ def downstream(nightly, outcome):
     a row with too few nights, or a nap row with too few nights to pair, gets no
     estimate: not enough data.
     """
-    corr = lookalikes(nightly)
-    matched = [
-        column for bar in corr.index for column in MATCHED_AS.get(bar, BARS[bar].terms)
-    ]
+    matched = matched_columns(nightly)
     rows = {
         column: fit_row(nightly, outcome, column, matched)
         for column in ROWS
