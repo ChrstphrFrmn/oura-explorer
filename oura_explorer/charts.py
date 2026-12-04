@@ -20,9 +20,14 @@ from oura_explorer.wording import clock, half_up
 
 INK, MUTED, GRID = "#161B26", "#545C6B", "#E3E6EC"
 DOT, BEST_GUESS, BAND = "#3442B0", "#D85A30", "#EEF0FC"
-# Box 3's chart height, in pixels: small enough that the tallest box (a look-alike's
-# bedtime row) fits the box without scrolling at 1280 by 720.
-BOX_HEIGHT = 142
+# The page is laid out at 1280 by 720 and zoomed to fit the window (style.css), so each
+# chart has one size, in pixels. A chart left to fit its box would measure the zoomed box
+# and draw itself too big.
+# The weekly chart, beside the picker.
+TREND_WIDTH, TREND_HEIGHT = 457, 143
+# Box 3's chart: short enough that the tallest box (a look-alike's bedtime row) fits the
+# box without scrolling.
+BOX_WIDTH, BOX_HEIGHT = 491, 142
 # How a column is shown: multiplied into the unit its axis names.
 SHOWN = {
     "stress_share": 100.0,
@@ -35,9 +40,8 @@ SHOWN = {
 CLOCK = "timeFormat(datetime(2000, 0, 1, 12, datum.value * 60), '%-I:%M %p')"
 
 
-def styled(chart, height):
-    """A chart in the page's style, height pixels tall (or "container", as tall as its
-    box), as wide as its box.
+def styled(chart, height, width=BOX_WIDTH):
+    """A chart in the page's style, width by height pixels (box 3's width unless given).
 
     The padding is the chart's own, since Streamlit gives any chart without one 20
     blank pixels at the bottom; 4 at the bottom keeps letters like g whole.
@@ -45,7 +49,7 @@ def styled(chart, height):
     return (
         chart.properties(
             height=height,
-            width="container",
+            width=width,
             autosize=alt.AutoSizeParams(type="fit", contains="padding"),
             padding={"left": 0, "right": 4, "top": 2, "bottom": 4},
         )
@@ -135,7 +139,7 @@ def band_end(outcome, value):
     return f"{value:.1f}" if outcome == "asleep_min" else str(half_up(value))
 
 
-def weekly_chart(weeks, outcome, usual, height="container"):
+def weekly_chart(weeks, outcome, usual):
     """The weekly averages as a line over the usual range, months along the bottom
     and the usual range's two ends on the right."""
     scale = SHOWN.get(outcome, 1.0)
@@ -181,7 +185,8 @@ def weekly_chart(weeks, outcome, usual, height="container"):
     y = alt.Y("average:Q", scale=y_scale, axis=y_axis)
     trend = alt.Chart(weeks).mark_line(color=DOT, strokeWidth=2.2).encode(x=x, y=y)
     points = alt.Chart(weeks).mark_circle(color=DOT, size=21, opacity=1)
-    return styled(alt.layer(usual_range, label, trend, points.encode(x=x, y=y)), height)
+    layers = alt.layer(usual_range, label, trend, points.encode(x=x, y=y))
+    return styled(layers, TREND_HEIGHT, TREND_WIDTH)
 
 
 def dots(frame, x, y, title):

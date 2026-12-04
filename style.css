@@ -1,10 +1,13 @@
-/* Page 1 on a laptop screen (1280 x 720): two cards on the left, box 3 on the right. */
+/* Page 1 is laid out for a laptop screen (1280 x 720), two cards on the left and box 3
+   on the right, then zoomed to fit the window: bigger on a monitor, a little smaller in
+   a window shorter than 720. */
 [data-testid="stHeader"], [data-testid="stToolbar"], [data-testid="stDecoration"] {
   display: none;
 }
 [data-testid="stMainBlockContainer"] {
   padding: 14px 18px !important;
-  max-width: none;
+  width: 1280px; max-width: none; margin: 0 auto;
+  zoom: min(100vw / 1280px, 100vh / 720px);
 }
 .st-key-top, .st-key-linked, .st-key-box3 {
   background: #FFFFFF;

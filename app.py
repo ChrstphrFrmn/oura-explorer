@@ -155,7 +155,7 @@ def weekly_side(con, outcome, count, first, last):
     weeks = summary.weekly(con, outcome)
     usual = summary.usual_range(con, outcome)
     chart = charts.weekly_chart(weeks, outcome, usual)
-    st.altair_chart(chart, height="stretch", theme=None)
+    st.altair_chart(chart, width="content", theme=None)
 
 
 def brand_name():
@@ -338,7 +338,7 @@ def box3(con, outcome, days, term):
     nights, _ = bar_nights(nightly, outcome, bar_of(term), matching(days))
     shown = chart_words(outcome, term, bar)
     chart = charts.box_chart(nights, nightly, outcome, term, bar, shown)
-    st.altair_chart(chart, theme=None, key=f"chart-{outcome}-{term}")
+    st.altair_chart(chart, width="content", theme=None, key=f"chart-{outcome}-{term}")
     parts = [f'<span class="small">{escape(shown.caption)}</span>']
     if words.note:
         parts.append(note(words.note))
@@ -372,7 +372,9 @@ def next_day_box(con, outcome, days, column):
     nights, _ = row_nights(nightly, outcome, column, matched_columns(nightly))
     shown = downstream_wording.chart_words(outcome, column, found)
     chart = charts.next_day_chart(nights, outcome, column, found["estimate"], shown)
-    st.altair_chart(chart, theme=None, key=f"next-chart-{outcome}-{column}")
+    st.altair_chart(
+        chart, width="content", theme=None, key=f"next-chart-{outcome}-{column}"
+    )
     compared = section("How the nights were compared", words.compared)
     st.html(
         f'<div class="box"><span class="small">{escape(shown.caption)}</span>'
