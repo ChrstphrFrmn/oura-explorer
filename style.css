@@ -47,6 +47,7 @@
   display: inline-block; width: 9px; height: 9px; border-radius: 50%;
 }
 .sure i { margin-right: 6px; }
+.legend .pair { color: #3442B0; font-weight: 700; }
 
 .box { display: flex; flex-direction: column; gap: 6px; }
 .caps {

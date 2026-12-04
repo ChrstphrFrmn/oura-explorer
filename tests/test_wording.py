@@ -16,8 +16,8 @@ from oura_explorer.wording import (
     clock,
     ranged,
     rounded,
+    pair_line,
     signed,
-    unsplit,
 )
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -73,9 +73,12 @@ def test_rem_later_box(demo):
     assert words.compared.endswith(
         "8 factors that come before bedtime, to keep them from explaining the "
         "difference: previous night's sleep, weekday or weekend, bedtime regularity, "
-        "workouts, daytime stress, calm time, steps and daytime naps. Going to bed "
-        "later usually also means being awake longer that day, and this result can't "
-        "determine how much to attribute to either factor."
+        "workouts, daytime stress, calm time, steps and daytime naps."
+    )
+    assert words.pair_head == "Overlaps with hours awake"
+    assert words.pair_line == (
+        "going to bed later usually also means being awake longer that day, so this "
+        "result can't tell how much comes from each."
     )
     assert chart_words("rem_min", "later", bar).caption == (
         "Every dot is one of the 240 nights. The solid line is the best guess: roughly "
@@ -128,25 +131,34 @@ def test_stress_before_bed_on_hrv_gets_both_notes(demo):
         "roughly 4.6 ms lower."
     )
     assert words.note == OVERLAP_NOTE
-    assert words.compared.endswith(
-        f"{BEFORE_BED_LINE} More stress before bed usually comes with a higher heart "
-        "rate before bed, and this result can't determine how much to attribute to "
-        "either factor."
+    assert words.compared.endswith(BEFORE_BED_LINE)
+    assert words.pair_head == "Overlaps with heart rate before bed"
+    assert words.pair_line == (
+        "more stress before bed usually comes with a higher heart rate before bed, so "
+        "this result can't tell how much comes from each."
     )
 
 
-def test_other_look_alikes_get_the_same_sentence():
-    """Another person's pairs: a pair that moves in opposite ways, and three at once."""
-    assert unsplit("stress_share", {"calm_share": -0.7}) == (
-        "More daytime stress usually comes with less calm time, and this result can't "
-        "determine how much to attribute to either factor."
+def test_other_look_alikes_get_the_same_line():
+    """Another person's pairs: a pair that moves in opposite ways, the earlier row,
+    the bedtime as a partner, and three at once."""
+    assert pair_line("stress_share", {"calm_share": -0.7}) == (
+        "Overlaps with calm time",
+        "more daytime stress usually comes with less calm time, so this result can't "
+        "tell how much comes from each.",
     )
-    assert unsplit("earlier", {"hours_awake": 0.6}) == (
-        "Going to bed earlier usually also means being awake fewer hours that day, and "
-        "this result can't determine how much to attribute to either factor."
+    assert pair_line("earlier", {"hours_awake": 0.6}) == (
+        "Overlaps with hours awake",
+        "going to bed earlier usually also means being awake fewer hours that day, so "
+        "this result can't tell how much comes from each.",
     )
-    assert unsplit("bb_hr", {"bb_stress": 0.6, "bb_steps_k": 0.55}) == (
-        "A higher heart rate before bed usually comes with more stress before bed and "
-        "more steps before bed, and this result can't determine how much to attribute "
-        "to each factor."
+    assert pair_line("hours_awake", {"bedtime": 0.6}) == (
+        "Overlaps with your bedtime",
+        "being awake longer usually also means going to bed later, so this result "
+        "can't tell how much comes from each.",
+    )
+    assert pair_line("bb_hr", {"bb_stress": 0.6, "bb_steps_k": 0.55}) == (
+        "Overlaps with stress before bed and steps before bed",
+        "a higher heart rate before bed usually comes with more stress before bed and "
+        "more steps before bed, so this result can't tell how much comes from each.",
     )

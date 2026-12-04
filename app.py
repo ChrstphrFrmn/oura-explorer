@@ -27,6 +27,8 @@ from oura_explorer.wording import (
     FOOTNOTE,
     LIST_NOUN,
     MEASURES,
+    PAIR_LEGEND,
+    PAIR_MARK,
     PICKER,
     SHORT,
     TREND_TITLE,
@@ -202,6 +204,7 @@ def bar_rows(outcome, bars, hide_weak):
                         "value": list_value(outcome, effect),
                         "label": estimate["label"],
                         "color": COLOR[estimate["label"]],
+                        "pair": PAIR_MARK if result["partners"] else "",
                     }
                 )
     rows.sort(key=lambda row: (RANK[row["label"]], -abs(row["effect"])))
@@ -276,6 +279,8 @@ def upstream_list(outcome, days, hide_weak):
         f'<span><i style="background: {color}"></i>{label}</span>'
         for label, color in COLOR.items()
     )
+    if any(row["pair"] for row in rows):
+        legend += f'<span><b class="pair">{PAIR_MARK}</b>{PAIR_LEGEND}</span>'
     footnote = " ".join(missing + [FOOTNOTE])
     st.html(
         f'<div class="footnote"><div class="legend">{legend}</div>'
@@ -311,6 +316,11 @@ def box_top(words):
         f'<span class="small">{escape(words.line)}</span>'
         f'<p class="sentence">{escape(words.sentence)}</p>'
     )
+    if words.pair_head:
+        top += (
+            f'<span class="body"><b>{escape(words.pair_head)}:</b> '
+            f"{escape(words.pair_line)}</span>"
+        )
     if words.why:
         return top + f'<span class="body">{escape(words.why)}</span>'
     label, meaning = words.meaning.split(": ", 1)

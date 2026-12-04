@@ -27,7 +27,7 @@ DOT, BEST_GUESS, BAND = "#3442B0", "#D85A30", "#EEF0FC"
 TREND_WIDTH, TREND_HEIGHT = 441, 143
 # Box 3's chart: short enough that the tallest box (a look-alike's bedtime row) fits the
 # box without scrolling.
-BOX_WIDTH, BOX_HEIGHT = 491, 142
+BOX_WIDTH, BOX_HEIGHT = 491, 136
 # How a column is shown: multiplied into the unit its axis names.
 SHOWN = {
     "stress_share": 100.0,

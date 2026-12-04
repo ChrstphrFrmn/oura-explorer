@@ -27,6 +27,7 @@ CSS = """
 }
 .words .name { flex-basis: 190px; }
 .per { font-size: 11.5px; font-weight: 400; color: #545C6B; }
+.pair { color: #3442B0; font-weight: 700; }
 .track { flex: 1 1 auto; position: relative; height: 14px; }
 .row .track::before {
   content: ""; position: absolute; top: -5px; bottom: -5px; left: 50%;
@@ -60,6 +61,7 @@ function span(className, text) {
 function barCells(row) {
   const name = span("name", row.name + " ");
   name.append(span("per", row.per));
+  if (row.pair) name.append(span("pair", " " + row.pair));
   const bar = span(row.effect < 0 ? "bar minus" : "bar plus", "");
   bar.style.width = row.width + "%";
   bar.style.background = row.color;
@@ -133,8 +135,9 @@ def bar_list(rows, selected, less, more, key):
     """The Upstream list: each factor's size as a bar.
 
     rows: dicts with the row's id, name, per (its unit), value (the size as text),
-    effect, width (the bar's share of half the track, in %) and color. less and more
-    label the two ends of the bar track.
+    effect, width (the bar's share of half the track, in %), color and pair (a mark
+    after a row that overlaps another, or empty). less and more label the two ends
+    of the bar track.
     """
     return _picked({"rows": rows, "less": less, "more": more}, selected, key)
 
