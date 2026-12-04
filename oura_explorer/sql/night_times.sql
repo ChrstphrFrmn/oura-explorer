@@ -7,7 +7,8 @@
 --     The day's factors are counted up to it, so tonight's bedtime can't move them.
 --   day_ok: the person was up by the day stop and still awake at it.
 --   last_sleep_h, hours_awake, spread_min (how much bedtime varied over the
---   7 nights before; 5 needed) and weekend (the night starts on a Friday or Saturday).
+--   7 nights before; 5 needed), start_day (the day of the week the night starts on,
+--   Monday is 1) and weekend (the night starts on a Friday or Saturday).
 CREATE TABLE night_times AS
 WITH clock AS (
     SELECT
@@ -69,6 +70,7 @@ SELECT
     last_sleep_h,
     (epoch(start_at) - epoch(woke_at)) / 3600 AS hours_awake,
     spread_min,
+    isodow(start_local - INTERVAL 12 HOUR) AS start_day,
     CAST(isodow(start_local - INTERVAL 12 HOUR) IN (5, 6) AS DOUBLE) AS weekend
 FROM stops
 ORDER BY night;

@@ -36,6 +36,24 @@ def test_weeks_run_monday_to_sunday_dated_by_sunday(con):
     assert weeks["average"].iloc[0] == pytest.approx(57.25)
 
 
+def test_months_are_dated_by_their_first_day(con):
+    """Nine months, January to September, the first dated Jan 1."""
+    months = summary.monthly(con, "rem_min")
+    assert len(months) == 9
+    assert str(months["month"].iloc[0].date()) == "2026-01-01"
+
+
+def test_nights_of_the_week(con):
+    """REM is highest on Monday nights, about 54 minutes, but no night of the week
+    stands out clearly. The final wake-up does differ: weekend nights end later."""
+    days, differ = summary.by_weekday(con, "rem_min")
+    assert list(days["day"]) == list(range(1, 8))
+    assert days["average"].idxmax() == 0
+    assert days["average"].iloc[0] == pytest.approx(54.1, abs=0.05)
+    assert differ is False
+    assert summary.by_weekday(con, "wake_h")[1] is True
+
+
 def test_hard_level_and_normal_bedtime(con):
     """The hard heart rate (80% of the top 0.5% level), and the normal bedtime as of
     the last night and as of a date range ending Mar 19."""

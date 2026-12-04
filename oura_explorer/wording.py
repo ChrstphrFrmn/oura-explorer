@@ -275,9 +275,10 @@ BEFORE_BED_LINE = (
     "Your bedtime is on that list because the hours before bed move when your bedtime "
     "does."
 )
-# Look-alikes (bars.partners) aren't taken into account for each other, so the box says
-# its result can't be split between them. How each factor starts that sentence, and how
-# a bar reads as the other one: the verb, then the bar going up and going down.
+# Look-alikes (bars.partners) aren't taken into account for each other, so right under
+# the headline the box says its result can't be split between them. How each factor
+# starts that line, and how a bar reads as the other one: the verb, then the bar going
+# up and going down.
 LEAD = {
     "later": "Going to bed later",
     "earlier": "Going to bed earlier",
@@ -338,6 +339,8 @@ class Box(NamedTuple):
     split: str = ""
     compared: str = ""
     scale: str = ""
+    pair_head: str = ""
+    pair_line: str = ""
 
 
 def half_up(x):
@@ -451,27 +454,27 @@ def bar_of(term):
     return next(bar for bar, spec in BARS.items() if term in spec.terms)
 
 
-def unsplit(term, partners):
-    """Why a look-alike's result can't be split between it and its partners (from
-    bars.partners, with how each moves with it).
+def pair_line(term, partners):
+    """A look-alike's line under the headline: the rows it overlaps with (from
+    bars.partners, with how each moves with it), and why its result can't be split.
 
-    'Going to bed later usually also means being awake longer that day, and this
-    result can't determine how much to attribute to either factor.' The earlier row
-    turns each partner around, since it grows as the bedtime gets earlier.
+    ('Overlaps with hours awake', 'going to bed later usually also means being awake
+    longer that day, so this result can't tell how much comes from each.') The earlier
+    row turns each partner around, since it grows as the bedtime gets earlier.
     """
     turn = -1 if term == "earlier" else 1
     verb = ALONG[next(iter(partners))][0]
     along = [ALONG[bar][1 if turn * r > 0 else 2] for bar, r in partners.items()]
-    which = "either factor" if len(partners) == 1 else "each factor"
+    lead = LEAD[term][0].lower() + LEAD[term][1:]
     return (
-        f"{LEAD[term]} usually {verb} {listed(along)}, and this result can't determine "
-        f"how much to attribute to {which}."
+        f"Overlaps with {listed([held_name(bar) for bar in partners])}",
+        f"{lead} usually {verb} {listed(along)}, so this result can't tell how much "
+        "comes from each.",
     )
 
 
-def compared(term, held_bars, partners):
-    """'How the nights were compared': the 15-day rule, what's taken into account, and
-    for a look-alike, that its result can't be split."""
+def compared(term, held_bars):
+    """'How the nights were compared': the 15-day rule and what's taken into account."""
     text = [
         f"{FACTORS[term].subject} is compared with other nights up to 15 days earlier "
         "or later, because your routine can change over the year."
@@ -490,8 +493,6 @@ def compared(term, held_bars, partners):
         )
     if term in BEFORE_BED:
         text.append(BEFORE_BED_LINE)
-    if partners:
-        text.append(unsplit(term, partners))
     return " ".join(text)
 
 
@@ -613,6 +614,9 @@ def box(outcome, term, bar, tested, breakdown, normal, hard):
         found = split(measure, term, estimate, breakdown["sides"][term])
         if found:
             split_head, split_text = found
+    pair_head, pair_text = (
+        pair_line(term, bar["partners"]) if bar["partners"] else ("", "")
+    )
     return Box(
         title,
         line,
@@ -623,7 +627,9 @@ def box(outcome, term, bar, tested, breakdown, normal, hard):
         note=note,
         split_head=split_head,
         split=split_text,
-        compared=compared(term, bar["held"], bar["partners"]),
+        compared=compared(term, bar["held"]),
+        pair_head=pair_head,
+        pair_line=pair_text,
     )
 
 
@@ -723,22 +729,32 @@ PICKER = {
     "sleep_score": "Sleep score",
     "efficiency": "Sleep efficiency",
 }
-# Under the weekly chart's title: what its shaded band is.
-BAND_NOTE = "Shaded: your usual range"
+# Under the top card chart's title: what its shaded band is.
+BAND_NOTE = "Shaded: where half your nights fall"
 TREND_TITLE = {
-    "rem_min": "Weekly average, minutes of REM",
-    "asleep_min": "Weekly average time asleep, hours",
-    "deep_min": "Weekly average, minutes of deep sleep",
-    "average_hrv": "Weekly average of your overnight HRV, ms",
-    "lowest_heart_rate": "Weekly average of your lowest heart rate, bpm",
-    "average_heart_rate": "Weekly average of your average heart rate, bpm",
-    "latency_min": "Weekly average, minutes to fall asleep",
-    "wake_h": "Weekly average final wake-up time",
-    "sleep_score": "Weekly average sleep score",
-    "efficiency": "Weekly average sleep efficiency, %",
+    "rem_min": "Average minutes of REM",
+    "asleep_min": "Average time asleep, hours",
+    "deep_min": "Average minutes of deep sleep",
+    "average_hrv": "Average of your overnight HRV, ms",
+    "lowest_heart_rate": "Average of your lowest heart rate, bpm",
+    "average_heart_rate": "Average of your average heart rate, bpm",
+    "latency_min": "Average minutes to fall asleep",
+    "wake_h": "Average final wake-up time",
+    "sleep_score": "Average sleep score",
+    "efficiency": "Average sleep efficiency, %",
+}
+# How the chart can show the averages, and under the nights of the week, whether they
+# clearly differ (summary.by_weekday).
+SHOW_BY = ("By week", "By month", "By day of week")
+WEEKDAY_VERDICT = {
+    True: "Some nights of the week stand out clearly.",
+    False: "No night of the week stands out clearly.",
 }
 # The list: under it on both sides, what its two ends mean, and each row's number's unit.
 FOOTNOTE = "These are links, not proof of cause."
+# After a row that overlaps another (a look-alike), and what the legend calls it.
+PAIR_MARK = "↔"
+PAIR_LEGEND = "Overlaps with another row"
 LIST_NOUN = {
     "rem_min": "REM",
     "asleep_min": "sleep",

@@ -27,9 +27,13 @@ from oura_explorer.wording import (
     FOOTNOTE,
     LIST_NOUN,
     MEASURES,
+    PAIR_LEGEND,
+    PAIR_MARK,
     PICKER,
     SHORT,
+    SHOW_BY,
     TREND_TITLE,
+    WEEKDAY_VERDICT,
     bar_of,
     box,
     chart_words,
@@ -105,14 +109,14 @@ def normal_bedtime(con, days):
 
 def top_card(con):
     """The name, the sleep measure picker and its average night down the left; the
-    export's dates, the Upload button and the weekly chart on the right.
+    export's dates, the Upload button and the chart of averages on the right.
 
     Returns the sleep measure picked.
     """
     count, first, last = night_summary(con)
     with st.container(horizontal=True, gap=28, height="stretch"):
         with st.container(
-            width=180, height="stretch", vertical_alignment="distribute", gap=8
+            width=196, height="stretch", vertical_alignment="distribute", gap=8
         ):
             st.html(f'<div class="brand">{brand_name()}</div>')
             with st.container(gap=12):
@@ -124,13 +128,13 @@ def top_card(con):
                 )
                 st.html(average_night(con, outcome))
         with st.container(height="stretch", gap=4):
-            weekly_side(con, outcome, count, first, last)
+            chart_side(con, outcome, count, first, last)
     return outcome
 
 
-def weekly_side(con, outcome, count, first, last):
-    """The right of the top card: the export's dates, the Upload button and the
-    weekly chart, stretched to the card's bottom."""
+def chart_side(con, outcome, count, first, last):
+    """The right of the top card: the export's dates, the Upload button and the chart of
+    averages by week, month or day of week, stretched to the card's bottom."""
     with st.container(
         horizontal=True, vertical_alignment="center", wrap=False, key="export"
     ):
@@ -145,16 +149,20 @@ def weekly_side(con, outcome, count, first, last):
             f'<div class="chart-title">{TREND_TITLE[outcome]}'
             f"<span>{BAND_NOTE}</span></div>"
         )
-        st.selectbox(
+        by = st.selectbox(
             "Show by",
-            ["By week"],
+            SHOW_BY,
             label_visibility="collapsed",
             key="show_by",
-            width=96,
+            width=144,
         )
-    weeks = summary.weekly(con, outcome)
     usual = summary.usual_range(con, outcome)
-    chart = charts.weekly_chart(weeks, outcome, usual)
+    if by == "By day of week":
+        days, differ = summary.by_weekday(con, outcome)
+        chart = charts.weekday_chart(days, outcome, usual, WEEKDAY_VERDICT.get(differ))
+    else:
+        points = summary.monthly if by == "By month" else summary.weekly
+        chart = charts.trend_chart(points(con, outcome), outcome, usual)
     st.altair_chart(chart, width="content", theme=None)
 
 
@@ -202,6 +210,7 @@ def bar_rows(outcome, bars, hide_weak):
                         "value": list_value(outcome, effect),
                         "label": estimate["label"],
                         "color": COLOR[estimate["label"]],
+                        "pair": PAIR_MARK if result["partners"] else "",
                     }
                 )
     rows.sort(key=lambda row: (RANK[row["label"]], -abs(row["effect"])))
@@ -276,6 +285,8 @@ def upstream_list(outcome, days, hide_weak):
         f'<span><i style="background: {color}"></i>{label}</span>'
         for label, color in COLOR.items()
     )
+    if any(row["pair"] for row in rows):
+        legend += f'<span><b class="pair">{PAIR_MARK}</b>{PAIR_LEGEND}</span>'
     footnote = " ".join(missing + [FOOTNOTE])
     st.html(
         f'<div class="footnote"><div class="legend">{legend}</div>'
@@ -311,6 +322,11 @@ def box_top(words):
         f'<span class="small">{escape(words.line)}</span>'
         f'<p class="sentence">{escape(words.sentence)}</p>'
     )
+    if words.pair_head:
+        top += (
+            f'<span class="body"><b>{escape(words.pair_head)}:</b> '
+            f"{escape(words.pair_line)}</span>"
+        )
     if words.why:
         return top + f'<span class="body">{escape(words.why)}</span>'
     label, meaning = words.meaning.split(": ", 1)
