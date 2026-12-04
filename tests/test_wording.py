@@ -1,0 +1,152 @@
+"""Tests for box 3's words: the rules, and real boxes from the demo export."""
+
+from pathlib import Path
+
+import pytest
+
+from oura_explorer import summary
+from oura_explorer.bars import bedtime_breakdown, linked_bars, nightly_frame
+from oura_explorer.load import load_export
+from oura_explorer.wording import (
+    BEFORE_BED_LINE,
+    OVERLAP_NOTE,
+    bar_of,
+    box,
+    chart_words,
+    clock,
+    ranged,
+    rounded,
+    signed,
+    unsplit,
+)
+
+DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
+
+
+@pytest.fixture(scope="module")
+def demo():
+    """The demo export's database and nightly table, loaded once for these tests."""
+    con = load_export(DEMO_EXPORT)
+    return con, nightly_frame(con)
+
+
+def box_for(demo, outcome, term):
+    """Box 3 for one sleep measure and row, on all of the demo export's nights."""
+    con, nightly = demo
+    bars = linked_bars(nightly, outcome)["bars"]
+    tested = sum(len(found.get("terms", {})) for found in bars.values())
+    breakdown = bedtime_breakdown(nightly, outcome)
+    normal = clock(summary.normal_bedtime(con, nightly.index.max()))
+    hard = summary.hard_level(con)
+    bar = bars[bar_of(term)]
+    return box(outcome, term, bar, tested, breakdown, normal, hard), bar
+
+
+def test_number_rules():
+    """Whole numbers from 5 (finding) or 10 (CI) up, one decimal below, two for 0.0."""
+    assert [rounded(x) for x in (5.24, 4.96, 2.62, -0.04)] == ["5", "5", "2.6", "0.04"]
+    assert [ranged(x) for x in (12.6, 9.96, 7.49, 0.004)] == ["13", "10", "7.5", "0.01"]
+    assert [signed(x) for x in (-5.24, 7.08, -0.04)] == ["−5.2", "+7.1", "−0.04"]
+    assert clock(8.0833) == "8:05 PM" and clock(13.27) == "1:16 AM"
+
+
+def test_rem_later_box(demo):
+    """The box page 1 opens on, word for word."""
+    words, bar = box_for(demo, "rem_min", "later")
+    assert words.sentence == (
+        "Every hour you go to bed later than your normal bedtime is associated with "
+        "roughly 5 minutes less REM."
+    )
+    assert words.meaning == (
+        "Strong evidence: A result this strong would be unusual by chance, even with "
+        "14 factors tested."
+    )
+    assert words.range == (
+        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 nights)."
+    )
+    assert words.split == (
+        "Going to bed an hour later is also associated with roughly 20 minutes less "
+        "sleep. A night that much shorter has roughly 4.1 minutes less REM anyway. The "
+        "remaining 1.1 minutes could be the late bedtime itself, or nothing (its 95% CI "
+        "includes zero)."
+    )
+    assert words.compared.endswith(
+        "8 factors that come before bedtime, to keep them from explaining the "
+        "difference: previous night's sleep, weekday or weekend, bedtime regularity, "
+        "workouts, daytime stress, calm time, steps and daytime naps. Going to bed "
+        "later usually also means being awake longer that day, and this result can't "
+        "determine how much to attribute to either factor."
+    )
+    assert chart_words("rem_min", "later", bar).caption == (
+        "Every dot is one of the 240 nights. The solid line is the best guess: roughly "
+        "5 minutes less for every hour later. The dashed part of the line covers "
+        "bedtimes earlier than normal, which have their own row."
+    )
+
+
+def test_yes_no_boxes(demo):
+    """A yes/no row counts its yes nights; with no clear link, the best guess leads."""
+    naps, bar = box_for(demo, "rem_min", "napped")
+    assert naps.sentence == (
+        "Nights after a daytime nap are associated with roughly 7 minutes more REM "
+        "than nights without one."
+    )
+    assert naps.range.endswith(
+        "(based on 240 nights, including 32 after a daytime nap)."
+    )
+    assert chart_words("rem_min", "napped", bar).groups == (
+        "no nap (208)",
+        "after a nap (32)",
+    )
+    weekend, _ = box_for(demo, "rem_min", "weekend")
+    assert weekend.sentence == (
+        "There's no clear difference in your REM between weekend nights and weeknights."
+    )
+    assert weekend.range == (
+        "Best guess: roughly 1.7 minutes less on weekend nights. A 95% CI puts the "
+        "range between 7.6 minutes less and 4.2 minutes more (based on 263 nights, "
+        "including 76 on a weekend)."
+    )
+
+
+def test_not_enough_data_says_why(demo):
+    """The evening nap row is short of nights after an evening nap."""
+    words, _ = box_for(demo, "rem_min", "evening_nap")
+    assert words.label == "Not enough data" and words.sentence == "Not enough data yet."
+    assert words.why == (
+        "You have 7 of the 20 nights after an evening nap that this comparison needs. "
+        "Every one has to be paired with a night without an evening nap no more than "
+        "15 days away."
+    )
+
+
+def test_stress_before_bed_on_hrv_gets_both_notes(demo):
+    """Stress readings and HRV overlap; and the bedtime is on the before-bed list."""
+    words, _ = box_for(demo, "average_hrv", "bb_stress")
+    assert words.sentence == (
+        "Every 25-point increase in stress before bed is associated with an HRV "
+        "roughly 4.6 ms lower."
+    )
+    assert words.note == OVERLAP_NOTE
+    assert words.compared.endswith(
+        f"{BEFORE_BED_LINE} More stress before bed usually comes with a higher heart "
+        "rate before bed, and this result can't determine how much to attribute to "
+        "either factor."
+    )
+
+
+def test_other_look_alikes_get_the_same_sentence():
+    """Another person's pairs: a pair that moves in opposite ways, and three at once."""
+    assert unsplit("stress_share", {"calm_share": -0.7}) == (
+        "More daytime stress usually comes with less calm time, and this result can't "
+        "determine how much to attribute to either factor."
+    )
+    assert unsplit("earlier", {"hours_awake": 0.6}) == (
+        "Going to bed earlier usually also means being awake fewer hours that day, and "
+        "this result can't determine how much to attribute to either factor."
+    )
+    assert unsplit("bb_hr", {"bb_stress": 0.6, "bb_steps_k": 0.55}) == (
+        "A higher heart rate before bed usually comes with more stress before bed and "
+        "more steps before bed, and this result can't determine how much to attribute "
+        "to each factor."
+    )

@@ -10,6 +10,7 @@ import pytest
 from oura_explorer.bars import (
     BARS,
     Z,
+    bar_nights,
     bedtime_breakdown,
     benjamini_hochberg,
     day_numbers,
@@ -24,6 +25,7 @@ from oura_explorer.bars import (
     paired_within_months,
     paired_yes_nights,
     pairs,
+    partners,
 )
 from oura_explorer.load import load_export
 
@@ -124,6 +126,27 @@ def test_workouts_come_before_the_rest_of_the_day(demo):
     assert held("hard_min", corr) == ["last_sleep_h", "weekend", "spread_min"]
     for bar in ("stress_share", "calm_share", "steps_ph", "napped", "bedtime"):
         assert "hard_min" in held(bar, corr)
+
+
+def test_look_alikes_are_partners_not_held(demo):
+    """The demo's two look-alike pairs aren't matched on each other: each is the other's
+    partner, with how they move together. A pair that moves in opposite ways counts too.
+    """
+    corr = lookalikes(demo)
+    found = {bar: partners(bar, corr) for bar in corr.index if partners(bar, corr)}
+    assert {bar: list(p) for bar, p in found.items()} == {
+        "bedtime": ["hours_awake"],
+        "hours_awake": ["bedtime"],
+        "bb_stress": ["bb_hr"],
+        "bb_hr": ["bb_stress"],
+    }
+    assert found["bedtime"]["hours_awake"] == pytest.approx(0.61, abs=0.005)
+    assert "hours_awake" not in held("bedtime", corr)
+    opposite = corr.copy()
+    opposite.loc["stress_share", "calm_share"] = -0.7
+    opposite.loc["calm_share", "stress_share"] = -0.7
+    assert partners("stress_share", opposite) == {"calm_share": -0.7}
+    assert "calm_share" not in held("stress_share", opposite)
 
 
 def test_demo_rem_bars_match_the_change_2_run(demo):
@@ -247,3 +270,13 @@ def test_a_clock_only_signal_shows_no_link_before_bed(demo_con, demo):
     assert "bed_h" in matched
     assert flagged(frame, matched) < 0.15
     assert flagged(frame, day_only) > 0.9
+
+
+def test_bar_nights_are_the_nights_a_bar_uses():
+    """The nights behind REM's nap bar: as many as the bar reports, 32 after a nap."""
+    nightly = nightly_frame(load_export(DEMO_EXPORT))
+    corr = lookalikes(nightly)
+    found = linked_bars(nightly, "rem_min")["bars"]["napped"]
+    nights, lost = bar_nights(nightly, "rem_min", "napped", corr)
+    assert len(nights) == found["nights"] == 240 and found["yes"] == 32
+    assert int(nights["napped"].sum()) == 32 and len(lost) == len(found["lost"])

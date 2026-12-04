@@ -1,0 +1,46 @@
+"""Tests for the top card's numbers, each from one database query, on the demo export."""
+
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+from oura_explorer import summary
+from oura_explorer.load import load_export
+
+DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
+
+
+@pytest.fixture(scope="module")
+def con():
+    """The demo export, loaded once for these tests."""
+    return load_export(DEMO_EXPORT)
+
+
+def test_average_night_covers_only_the_periods_the_export_spans(con):
+    """269 nights from Jan 3 to Sep 29: all time, 6 months and 30 days, but no year."""
+    periods = dict(summary.average_night(con, "rem_min"))
+    assert list(periods) == ["All time", "6 months", "30 days"]
+    assert [round(v, 1) for v in periods.values()] == [49.7, 48.0, 44.0]
+
+
+def test_usual_range_is_the_middle_half_of_the_nights(con):
+    """REM's 25th and 75th percentiles."""
+    assert summary.usual_range(con, "rem_min") == pytest.approx((36.5, 61.0))
+
+
+def test_weeks_run_monday_to_sunday_dated_by_sunday(con):
+    """The first week holds Jan 3 and 4, 2026, and is dated Sunday, Jan 4."""
+    weeks = summary.weekly(con, "rem_min")
+    assert str(weeks["week"].iloc[0].date()) == "2026-01-04"
+    assert weeks["average"].iloc[0] == pytest.approx(57.25)
+
+
+def test_hard_level_and_normal_bedtime(con):
+    """The hard heart rate (80% of the top 0.5% level), and the normal bedtime as of
+    the last night and as of a date range ending Mar 19."""
+    assert summary.hard_level(con) == 142
+    # 8:05 PM and 7:41 PM, in hours after noon, to the nearest minute.
+    last, march = date(2026, 9, 29), date(2026, 3, 19)
+    assert summary.normal_bedtime(con, last) == pytest.approx(8 + 5 / 60, abs=1 / 120)
+    assert summary.normal_bedtime(con, march) == pytest.approx(7 + 41 / 60, abs=1 / 120)
