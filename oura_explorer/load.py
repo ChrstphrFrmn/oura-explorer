@@ -26,6 +26,7 @@ BUILT_TABLES = [
     "day_factors",
     "before_bed",
     "nightly",
+    "measures",
 ]
 
 
