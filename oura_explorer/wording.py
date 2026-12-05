@@ -874,11 +874,13 @@ def full_date(when):
 
 
 def span(first, last):
-    """An export's dates: 'Jan 3 to Sep 29, 2026', or 'Sep 29, 2026' for a single
-    night."""
+    """An export's dates: 'Jan 3 to Sep 29, 2026', 'Sep 29, 2026' for a single night,
+    and both years when they differ: 'Mar 4, 2025 to Sep 29, 2026'."""
     if first == last:
         return full_date(last)
-    return f"{first:%b} {first.day} to {full_date(last)}"
+    if first.year == last.year:
+        return f"{first:%b} {first.day} to {full_date(last)}"
+    return f"{full_date(first)} to {full_date(last)}"
 
 
 def data_range(count, first, last):

@@ -23,6 +23,7 @@ from oura_explorer.wording import (
     short_line,
     short_sentence,
     signed,
+    span,
 )
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -221,3 +222,8 @@ def test_a_single_night_is_one_night_on_one_date():
     assert data_range(269, date(2026, 1, 3), night) == (
         "Data range · 269 nights, Jan 3 to Sep 29, 2026"
     )
+
+
+def test_dates_across_two_years_give_both_years():
+    """An export that starts in one year and ends in the next names both years."""
+    assert span(date(2025, 3, 4), date(2026, 9, 29)) == "Mar 4, 2025 to Sep 29, 2026"
