@@ -7,21 +7,13 @@ import base64
 from html import escape
 from pathlib import Path
 
-import pandas as pd
 import streamlit as st
 
 from oura_explorer import charts, downstream_wording, summary
-from oura_explorer.bars import (
-    BARS,
-    bar_nights,
-    bedtime_breakdown,
-    linked_bars,
-    lookalikes_in,
-    nightly_frame,
-)
-from oura_explorer.downstream import downstream, matched_columns, row_nights
+from oura_explorer.bars import BARS, bar_nights
+from oura_explorer.downstream import matched_columns, row_nights
+from oura_explorer.export import Export
 from oura_explorer.linked_list import bar_list, word_list
-from oura_explorer.load import load_export, night_summary
 from oura_explorer.wording import (
     BAND_NOTE,
     FOOTNOTE,
@@ -60,60 +52,24 @@ RANGES = {"All your data": None, "Last 6 months": 183, "Last 3 months": 92}
 
 
 @st.cache_resource
-def demo_database():
-    """Load the demo export once and keep its database for every visit."""
-    return load_export(DEMO_EXPORT)
+def demo_export():
+    """The demo export, read once and shared by every visit."""
+    return Export.from_folder(DEMO_EXPORT)
 
 
-@st.cache_resource
-def demo_nightly():
-    """The demo export's nightly table, one row per night."""
-    return nightly_frame(demo_database())
-
-
-def nights_in(days):
-    """The demo export's nights in a date range: every one, or the last days days."""
-    nightly = demo_nightly()
-    if days is None:
-        return nightly
-    return nightly[nightly.index > nightly.index.max() - pd.Timedelta(days=days)]
-
-
-@st.cache_data
-def matching(days):
-    """Which bars are look-alikes in a date range, decided from every night (Change 5)."""
-    return lookalikes_in(nights_in(days), demo_nightly())
-
-
-@st.cache_data
-def upstream(outcome, days):
-    """Every Upstream bar for a sleep measure in a date range, labelled, and the
-    bedtime breakdown."""
-    nightly, corr = nights_in(days), matching(days)
-    return (
-        linked_bars(nightly, outcome, corr=corr)["bars"],
-        bedtime_breakdown(nightly, outcome, corr=corr),
-    )
-
-
-@st.cache_data
-def next_day_rows(outcome, days):
-    """Every Downstream row for a sleep measure in a date range, labelled."""
-    return downstream(nights_in(days), outcome)
-
-
-def normal_bedtime(con, days):
+def normal_bedtime(export, days):
     """The normal bedtime as of a date range's last night, as a clock time."""
-    return clock(summary.normal_bedtime(con, nights_in(days).index.max()))
+    last = export.nights_in(days).index.max()
+    return clock(summary.normal_bedtime(export.con, last))
 
 
-def top_card(con):
+def top_card(export):
     """The name, the sleep measure picker and its average night down the left; the
     export's dates, the Upload button and the chart of averages on the right.
 
     Returns the sleep measure picked.
     """
-    count, first, last = night_summary(con)
+    count, first, last = export.summary()
     with st.container(horizontal=True, gap=28, height="stretch"):
         with st.container(
             width=196, height="stretch", vertical_alignment="distribute", gap=8
@@ -126,9 +82,9 @@ def top_card(con):
                     format_func=PICKER.get,
                     key="outcome",
                 )
-                st.html(average_night(con, outcome))
+                st.html(average_night(export.con, outcome))
         with st.container(height="stretch", gap=4):
-            chart_side(con, outcome, count, first, last)
+            chart_side(export.con, outcome, count, first, last)
     return outcome
 
 
@@ -220,7 +176,7 @@ def bar_rows(outcome, bars, hide_weak):
     return rows, missing
 
 
-def linked_card(outcome):
+def linked_card(export, outcome):
     """'What's linked to your ...': the switches and the list.
 
     Returns the direction picked, the date range picked (as days back, from RANGES)
@@ -262,13 +218,13 @@ def linked_card(outcome):
         st.checkbox("Advanced", key="advanced", disabled=True)
     days = RANGES[dates]
     if direction == "Upstream":
-        return direction, days, upstream_list(outcome, days, hide_weak)
-    return direction, days, downstream_list(outcome, days, hide_weak)
+        return direction, days, upstream_list(export, outcome, days, hide_weak)
+    return direction, days, downstream_list(export, outcome, days, hide_weak)
 
 
-def upstream_list(outcome, days, hide_weak):
+def upstream_list(export, outcome, days, hide_weak):
     """The Upstream list: each factor's size as a bar. Returns the row picked."""
-    bars, _ = upstream(outcome, days)
+    bars, _ = export.upstream(outcome, days)
     rows, missing = bar_rows(outcome, bars, hide_weak)
     if not rows:
         st.html('<p class="hint">No rows to show.</p>')
@@ -296,10 +252,10 @@ def upstream_list(outcome, days, hide_weak):
     return picked if picked in shown else shown[0]
 
 
-def downstream_list(outcome, days, hide_weak):
+def downstream_list(export, outcome, days, hide_weak):
     """The Downstream list: each next-day thing's size in words and how sure, most sure
     first. Returns the row picked."""
-    rows, _ = downstream_wording.list_rows(next_day_rows(outcome, days))
+    rows, _ = downstream_wording.list_rows(export.next_day_rows(outcome, days))
     if hide_weak:
         rows = [row for row in rows if row["label"] != "No clear link"]
     if not rows:
@@ -340,18 +296,19 @@ def box_top(words):
     return top + f'<div class="sure">{"".join(sure)}</div>'
 
 
-def box3(con, outcome, days, term):
+def box3(export, outcome, days, term):
     """Box 3 for an Upstream row: what it found, how sure, its nights, how it compared."""
-    bars, breakdown = upstream(outcome, days)
+    bars, breakdown = export.upstream(outcome, days)
     bar = bars[bar_of(term)]
     tested = sum(len(found.get("terms", {})) for found in bars.values())
-    normal = normal_bedtime(con, days)
-    words = box(outcome, term, bar, tested, breakdown, normal, summary.hard_level(con))
+    normal = normal_bedtime(export, days)
+    hard = summary.hard_level(export.con)
+    words = box(outcome, term, bar, tested, breakdown, normal, hard)
     st.html(f'<div class="box">{box_top(words)}</div>')
     if words.why:
         return
-    nightly = nights_in(days)
-    nights, _ = bar_nights(nightly, outcome, bar_of(term), matching(days))
+    nightly = export.nights_in(days)
+    nights, _ = bar_nights(nightly, outcome, bar_of(term), export.matching(days))
     shown = chart_words(outcome, term, bar)
     chart = charts.box_chart(nights, nightly, outcome, term, bar, shown)
     st.altair_chart(chart, width="content", theme=None, key=f"chart-{outcome}-{term}")
@@ -364,10 +321,10 @@ def box3(con, outcome, days, term):
     st.html(f'<div class="box">{"".join(parts)}</div>')
 
 
-def next_day_box(con, outcome, days, column):
+def next_day_box(export, outcome, days, column):
     """Box 3 for a Downstream row: what it found and how sure, its nights, how it
     compared. When no row has enough data, the list's summary line instead."""
-    rows = next_day_rows(outcome, days)
+    rows = export.next_day_rows(outcome, days)
     _, summary_line = downstream_wording.list_rows(rows)
     if summary_line:
         st.html(
@@ -376,15 +333,15 @@ def next_day_box(con, outcome, days, column):
         return
     found = rows[column]
     tested = sum("estimate" in row for row in rows.values())
-    normal = normal_bedtime(con, days)
+    normal = normal_bedtime(export, days)
     words = downstream_wording.box(
-        outcome, column, found, tested, normal, summary.hard_level(con)
+        outcome, column, found, tested, normal, summary.hard_level(export.con)
     )
     top = box_top(words) + (note(words.note) if words.note else "")
     st.html(f'<div class="box">{top}</div>')
     if words.why:
         return
-    nightly = nights_in(days)
+    nightly = export.nights_in(days)
     nights, _ = row_nights(nightly, outcome, column, matched_columns(nightly))
     shown = downstream_wording.chart_words(outcome, column, found)
     chart = charts.next_day_chart(nights, outcome, column, found["estimate"], shown)
@@ -415,19 +372,19 @@ def main():
     """Draw page 1: the top card and the list on the left, box 3 on the right."""
     st.set_page_config(page_title="Oura Explorer", layout="wide")
     st.html(STYLE)
-    con = demo_database()
+    export = demo_export()
     left, right = st.columns([702, 530], gap=12)
     with left.container(gap=10):
         with st.container(key="top", height=232, gap=6):
-            outcome = top_card(con)
+            outcome = top_card(export)
         with st.container(key="linked", height=450, gap=4):
-            direction, days, picked = linked_card(outcome)
+            direction, days, picked = linked_card(export, outcome)
     with right:
         with st.container(key="box3", height=692, gap=6):
             if picked and direction == "Upstream":
-                box3(con, outcome, days, picked)
+                box3(export, outcome, days, picked)
             elif picked:
-                next_day_box(con, outcome, days, picked)
+                next_day_box(export, outcome, days, picked)
 
 
 if __name__ == "__main__":
