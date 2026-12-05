@@ -233,7 +233,6 @@ demo-data/*
 !demo-data/stepcount.csv
 !demo-data/heartrate.csv
 !demo-data/dailysleep.csv
-!demo-data/workout.csv
 !demo-data/dailycyclemappingdsr.csv
 !demo-data/periodstartdsr.csv
 !demo-data/importedheartrate.csv.gz
