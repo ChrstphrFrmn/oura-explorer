@@ -1,10 +1,15 @@
 """One Oura export: its database, its nightly table and the results worked out from them.
 
-The demo export is read from its folder once and shared by every visit.
+The demo export is read from its folder once and shared by every visit. An upload is
+read in memory, never written to disk, and kept only in the visit that uploaded it.
 """
 
+import io
+import zipfile
 from functools import wraps
+from pathlib import PurePosixPath
 
+import duckdb
 import pandas as pd
 
 from oura_explorer.bars import (
@@ -14,7 +19,51 @@ from oura_explorer.bars import (
     nightly_frame,
 )
 from oura_explorer.downstream import downstream
-from oura_explorer.load import folder_files, load_files, night_summary
+from oura_explorer.load import EXPORT_FILES, folder_files, load_files, night_summary
+from oura_explorer.wording import (
+    MEASURES,
+    NO_NIGHTS,
+    NO_SLEEP_FILE,
+    TOO_BIG,
+    UNREADABLE,
+)
+
+READ = set(EXPORT_FILES.values())
+# The most the files the site reads may come to once unpacked, so that an upload can't
+# fill the server's memory. The demo export's come to about 95 MB.
+MAX_UNPACKED = 500_000_000
+
+
+class NotAnExport(ValueError):
+    """An upload the site can't read as an Oura export. Its message says why."""
+
+
+def uploaded_files(uploads):
+    """The export files the site reads, by name, from uploaded files: a zip, with them at
+    its top or in a folder inside it, or the CSV files themselves. Each is a file object
+    in memory. No other file in an upload is opened."""
+    files = {}
+    for upload in uploads:
+        if zipfile.is_zipfile(upload):
+            files.update(zipped_files(upload))
+        elif upload.name in READ and upload.size:
+            files[upload.name] = upload.getvalue()
+    if sum(len(data) for data in files.values()) > MAX_UNPACKED:
+        raise NotAnExport(TOO_BIG)
+    return {name: io.BytesIO(data) for name, data in files.items()}
+
+
+def zipped_files(upload):
+    """The export files the site reads from an uploaded zip, by name, as bytes. Their
+    sizes are checked before anything is unpacked."""
+    with zipfile.ZipFile(upload) as archive:
+        members = {PurePosixPath(m.filename).name: m for m in archive.infolist()}
+        wanted = {
+            name: m for name, m in members.items() if name in READ and m.file_size
+        }
+        if sum(m.file_size for m in wanted.values()) > MAX_UNPACKED:
+            raise NotAnExport(TOO_BIG)
+        return {name: archive.read(m) for name, m in wanted.items()}
 
 
 def keep(method):
@@ -34,6 +83,7 @@ class Export:
     """One export's database and nightly table, with each result worked out once."""
 
     def __init__(self, files):
+        self.files = set(files)
         self.con = load_files(files)
         self.nightly = nightly_frame(self.con)
         self.results = {}
@@ -43,9 +93,27 @@ class Export:
         """The export in a folder, such as the demo export."""
         return cls(folder_files(folder))
 
+    @classmethod
+    def from_upload(cls, uploads):
+        """The export in uploaded files. Raises NotAnExport when it can't be read."""
+        files = uploaded_files(uploads)
+        if "sleepmodel.csv" not in files:
+            raise NotAnExport(NO_SLEEP_FILE)
+        try:
+            export = cls(files)
+        except duckdb.Error as error:
+            raise NotAnExport(UNREADABLE) from error
+        if export.nightly.empty:
+            raise NotAnExport(NO_NIGHTS)
+        return export
+
     def summary(self):
         """The number of nights and the dates of the first and the last one."""
         return night_summary(self.con)
+
+    def measures(self):
+        """The sleep measures the export has a value for on at least one night."""
+        return [name for name in MEASURES if self.nightly[name].notna().any()]
 
     def nights_in(self, days):
         """The nights in a date range: every one, or the last days days."""
