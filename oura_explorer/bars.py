@@ -392,15 +392,18 @@ def linked_bars(nightly, outcome, compare=MAIN, corr=None):
     Labels use Benjamini-Hochberg across every term tested for the sleep measure:
     strong evidence when q < 0.05, some evidence when p < 0.05, else no clear link.
     The groups compare nights more than an hour earlier or later than normal with
-    nights within an hour, matched as the bedtime bar is. corr gives the look-alikes
-    (see lookalikes_in); by default they come from these nights.
+    nights within an hour, matched as the bedtime bar is; None when the export has no
+    bedtime bar, as when it's too short for a normal bedtime. corr gives the
+    look-alikes (see lookalikes_in); by default they come from these nights.
     """
     corr = lookalikes(nightly) if corr is None else corr
     bars = {bar: fit_bar(nightly, outcome, bar, corr, compare) for bar in corr.index}
     tested = [term for bar in bars.values() for term in bar.get("terms", {}).values()]
     for term, q in zip(tested, benjamini_hochberg([term["p"] for term in tested])):
         term["q"], term["label"] = float(q), label(q, term["p"])
-    groups = fit_bar(nightly, outcome, "bedtime", corr, compare, GROUPS, 1.0)
+    groups = None
+    if "bedtime" in corr.index:
+        groups = fit_bar(nightly, outcome, "bedtime", corr, compare, GROUPS, 1.0)
     return {"bars": bars, "groups": groups}
 
 
@@ -412,12 +415,13 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     is the sum of two parts: the change in time asleep times what an hour of sleep goes
     with, and the rest, which goes with the bedtime at the same length of sleep. Both
     come from the bar's own nights and matching. Returns None for time asleep itself,
-    or when there are too few nights. corr gives the look-alikes, as for linked_bars.
+    when the export has no bedtime bar, or when there are too few nights. corr gives
+    the look-alikes, as for linked_bars.
     """
-    if outcome == "asleep_min":
+    corr = lookalikes(nightly) if corr is None else corr
+    if outcome == "asleep_min" or "bedtime" not in corr.index:
         return None
     way, sides = COMPARISONS[compare], list(BARS["bedtime"].terms)
-    corr = lookalikes(nightly) if corr is None else corr
     matched = held_columns("bedtime", corr)
     usable = nightly[[outcome, "asleep_min", *sides, *matched]].dropna()
     nights = usable[in_a_pair(usable.index)]

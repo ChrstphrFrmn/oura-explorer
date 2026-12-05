@@ -142,3 +142,14 @@ def test_a_sleep_measure_the_upload_lacks_leaves_the_menu():
         "Sleep efficiency",
     ]
     assert app.selectbox(key="outcome").value == "rem_min"
+
+
+@pytest.mark.parametrize("since", ["2026-09-29", "2026-09-27"])
+def test_an_upload_of_one_or_three_nights_still_draws(since):
+    """Only the sleep file, for one night or three: no row has a result, there's no
+    bedtime bar, and the chart of averages has a single point or three."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    sleep_only = {"daytimestress.csv", "heartrate.csv", "dailysleep.csv"}
+    app.session_state["uploaded"] = uploaded(since, skip=sleep_only)
+    app.run()
+    assert not app.exception

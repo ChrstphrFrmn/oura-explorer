@@ -167,6 +167,16 @@ def test_without_a_watch_there_is_no_workouts_bar(demo):
     check_terms(rem_terms(result), REM_TERMS_WITHOUT_WORKOUTS)
 
 
+def test_too_few_nights_for_a_normal_bedtime_means_no_bedtime_bar(demo):
+    """The first 3 nights have no normal bedtime yet (it needs 5), so there's no bedtime
+    bar to fit, no bedtime groups and no bedtime breakdown."""
+    first_nights = demo.iloc[:3]
+    result = linked_bars(first_nights, "rem_min")
+    assert "bedtime" not in result["bars"]
+    assert result["groups"] is None
+    assert bedtime_breakdown(first_nights, "rem_min") is None
+
+
 def test_demo_month_version_matches_the_change_3_run(demo):
     """Without workouts, the month version gives the Change 3 numbers for two REM bars."""
     without = demo.assign(hard_min=np.nan)

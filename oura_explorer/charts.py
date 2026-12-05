@@ -143,8 +143,12 @@ def band_end(outcome, value):
 
 def averages_side(values, low, high, outcome):
     """The side of an averages chart: a scale with round ticks covering the averages and
-    the usual range."""
-    ticks = trend_ticks(min(values.min(), low), max(values.max(), high))
+    the usual range, and a unit either side of them when they're all one value (as with
+    a single night)."""
+    bottom, top = min(values.min(), low), max(values.max(), high)
+    if bottom == top:
+        bottom, top = bottom - 1, top + 1
+    ticks = trend_ticks(bottom, top)
     scale = alt.Scale(domain=[ticks[0], ticks[-1]], nice=False)
     axis = alt.Axis(
         title=None, values=ticks, labelOverlap=False, **clock_labels(outcome)
