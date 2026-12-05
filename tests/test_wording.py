@@ -15,6 +15,7 @@ from oura_explorer.wording import (
     box,
     chart_words,
     clock,
+    data_range,
     loaded,
     ranged,
     rounded,
@@ -205,4 +206,18 @@ def test_a_short_export_says_why_nothing_shows():
     )
     assert short_sentence(45, date(2026, 8, 16), date(2026, 9, 29)) == (
         "Your export has 45 nights, Aug 16 to Sep 29, 2026."
+    )
+
+
+def test_a_single_night_is_one_night_on_one_date():
+    """An export of one night says "1 night" and gives its date once, everywhere."""
+    night = date(2026, 9, 29)
+    assert loaded(1, night, night, {"sleepmodel.csv"})[0] == (
+        "Read 1 night, Sep 29, 2026."
+    )
+    assert data_range(1, night, night) == "Data range · 1 night, Sep 29, 2026"
+    assert short_line(1).startswith("Your export has 1 night. ")
+    assert short_sentence(1, night, night) == "Your export has 1 night, Sep 29, 2026."
+    assert data_range(269, date(2026, 1, 3), night) == (
+        "Data range · 269 nights, Jan 3 to Sep 29, 2026"
     )

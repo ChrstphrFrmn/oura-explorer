@@ -39,12 +39,12 @@ from oura_explorer.wording import (
     box,
     chart_words,
     clock,
+    data_range,
     list_value,
     loaded,
     missing_note,
     short_line,
     short_sentence,
-    span,
     top_value,
 )
 
@@ -115,10 +115,7 @@ def chart_side(con, outcome, count, first, last):
     with st.container(
         horizontal=True, vertical_alignment="center", wrap=False, key="export"
     ):
-        st.html(
-            f'<span class="export">Data range · {count} nights, '
-            f"{span(first, last)}</span>"
-        )
+        st.html(f'<span class="export">{escape(data_range(count, first, last))}</span>')
         if "uploaded" in st.session_state:
             if st.button(BACK_TO_DEMO, key="demo"):
                 for key in ("uploaded", "read", "export_files"):

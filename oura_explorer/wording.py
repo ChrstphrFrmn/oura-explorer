@@ -863,15 +863,34 @@ SHORT_WHY = (
 SHORT_TOP = "The averages and the chart in the top card already use every night."
 
 
+def nights(count):
+    """'1 night' or '45 nights'."""
+    return f"{count} night" if count == 1 else f"{count} nights"
+
+
+def full_date(when):
+    """A date as the page writes it: 'Sep 29, 2026'."""
+    return f"{when:%b} {when.day}, {when.year}"
+
+
 def span(first, last):
-    """An export's dates: 'Jan 3 to Sep 29, 2026'."""
-    return f"{first:%b} {first.day} to {last:%b} {last.day}, {last.year}"
+    """An export's dates: 'Jan 3 to Sep 29, 2026', or 'Sep 29, 2026' for a single
+    night."""
+    if first == last:
+        return full_date(last)
+    return f"{first:%b} {first.day} to {full_date(last)}"
+
+
+def data_range(count, first, last):
+    """The top card's line on the export: 'Data range · 269 nights, Jan 3 to Sep 29,
+    2026'."""
+    return f"Data range · {nights(count)}, {span(first, last)}"
 
 
 def loaded(count, first, last, files):
     """What the upload window read: the nights, the files found and, for a short export,
     that most rows will say not enough data."""
-    lines = [f"Read {count} nights, {span(first, last)}."]
+    lines = [f"Read {nights(count)}, {span(first, last)}."]
     missing = [why for name, why in WITHOUT.items() if name not in files]
     if missing:
         found = len(WITHOUT) + 1 - len(missing)
@@ -890,11 +909,11 @@ def loaded(count, first, last, files):
 def short_line(count):
     """The list's line when the export has too few nights for any row."""
     return (
-        f"Your export has {count} nights. Every row needs at least {MIN_NIGHTS}, so "
+        f"Your export has {nights(count)}. Every row needs at least {MIN_NIGHTS}, so "
         "none has a result yet."
     )
 
 
 def short_sentence(count, first, last):
     """Box 3's sentence when the export has too few nights for any row."""
-    return f"Your export has {count} nights, {span(first, last)}."
+    return f"Your export has {nights(count)}, {span(first, last)}."
