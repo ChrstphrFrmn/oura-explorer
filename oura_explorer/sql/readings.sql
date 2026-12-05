@@ -6,5 +6,5 @@ SELECT
     CAST(timestamp AS TIMESTAMPTZ),
     CASE WHEN recovery_value IS NOT NULL THEN 'stress' ELSE 'calm' END,
     CAST(coalesce(recovery_value, stress_value) AS DOUBLE)
-FROM read_csv($path, delim = ';', header = true, all_varchar = true)
+FROM raw
 WHERE recovery_value IS NOT NULL OR stress_value IS NOT NULL;

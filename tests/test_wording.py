@@ -1,5 +1,6 @@
 """Tests for box 3's words: the rules, and real boxes from the demo export."""
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -14,9 +15,12 @@ from oura_explorer.wording import (
     box,
     chart_words,
     clock,
+    loaded,
     ranged,
     rounded,
     pair_line,
+    short_line,
+    short_sentence,
     signed,
 )
 
@@ -161,4 +165,44 @@ def test_other_look_alikes_get_the_same_line():
         "Overlaps with stress before bed and steps before bed",
         "a higher heart rate before bed usually comes with more stress before bed and "
         "more steps before bed, so this result can't tell how much comes from each.",
+    )
+
+
+def test_the_upload_window_says_what_it_read():
+    """Every file found; a missing file and what goes without it; a short export."""
+    files = {
+        "sleepmodel.csv",
+        "daytimestress.csv",
+        "heartrate.csv",
+        "stepcount.csv",
+        "dailysleep.csv",
+        "importedheartrate.csv",
+    }
+    first, last = date(2026, 1, 3), date(2026, 9, 29)
+    assert loaded(269, first, last, files) == [
+        "Read 269 nights, Jan 3 to Sep 29, 2026.",
+        "Found all 6 files.",
+    ]
+    assert loaded(269, first, last, files - {"importedheartrate.csv"}) == [
+        "Read 269 nights, Jan 3 to Sep 29, 2026.",
+        "Found 5 of the 6 files: no watch heart rate, so there's no workouts row.",
+    ]
+    assert loaded(45, date(2026, 8, 16), last, {"sleepmodel.csv", "stepcount.csv"}) == [
+        "Read 45 nights, Aug 16 to Sep 29, 2026.",
+        "Found 2 of the 6 files: no stress readings, so there are no stress or calm "
+        "rows; no heart rate, so there's no heart rate before bed row; no sleep "
+        "scores, so sleep score isn't in the menu; no watch heart rate, so there's no "
+        "workouts row.",
+        "Most rows need 60 nights, so most will say not enough data yet.",
+    ]
+
+
+def test_a_short_export_says_why_nothing_shows():
+    """The list's line and box 3's sentence for an export with too few nights."""
+    assert short_line(45) == (
+        "Your export has 45 nights. Every row needs at least 60, so none has a result "
+        "yet."
+    )
+    assert short_sentence(45, date(2026, 8, 16), date(2026, 9, 29)) == (
+        "Your export has 45 nights, Aug 16 to Sep 29, 2026."
     )

@@ -826,3 +826,75 @@ def missing_note(term, bar):
     if have >= MIN_NIGHTS:
         need, have = MIN_PAIRED_YES, bar["paired_yes"]
     return f"{SHORT[term][0]}: not enough data ({have} of the {need} nights it needs)."
+
+
+# ---------- The upload window (claude/upload-box.md, okayed Dec 4) ----------
+UPLOAD = "Upload your export"
+BACK_TO_DEMO = "Back to the demo"
+UPLOAD_HELP = "The zip you downloaded from Oura, or the CSV files in it."
+READING = "Reading your export…"
+SEE_MINE = "See my page"
+UPLOAD_NOTE = (
+    "Your export is used for this visit only and isn't saved. The site never opens "
+    "your tags or notes."
+)
+NO_SLEEP_FILE = (
+    "This doesn't look like an Oura export: there's no sleepmodel.csv in it."
+)
+UNREADABLE = "This doesn't look like an Oura export: its files couldn't be read."
+NO_NIGHTS = "This export has no nights in it."
+TOO_BIG = (
+    "This export is too big for the site: its files come to more than 500 MB unpacked."
+)
+# Each file the site reads besides sleepmodel.csv, and what's missing without it.
+WITHOUT = {
+    "daytimestress.csv": "no stress readings, so there are no stress or calm rows",
+    "heartrate.csv": "no heart rate, so there's no heart rate before bed row",
+    "stepcount.csv": "no steps, so there are no steps rows",
+    "dailysleep.csv": "no sleep scores, so sleep score isn't in the menu",
+    "importedheartrate.csv": "no watch heart rate, so there's no workouts row",
+}
+SHORT_HEAD = "Not enough data yet"
+SHORT_WHY = (
+    f"A row needs at least {MIN_NIGHTS} nights that have everything it's compared on, "
+    "and the first week of an export is mostly lost. Most rows show up once an export "
+    "covers about two and a half months."
+)
+SHORT_TOP = "The averages and the chart in the top card already use every night."
+
+
+def span(first, last):
+    """An export's dates: 'Jan 3 to Sep 29, 2026'."""
+    return f"{first:%b} {first.day} to {last:%b} {last.day}, {last.year}"
+
+
+def loaded(count, first, last, files):
+    """What the upload window read: the nights, the files found and, for a short export,
+    that most rows will say not enough data."""
+    lines = [f"Read {count} nights, {span(first, last)}."]
+    missing = [why for name, why in WITHOUT.items() if name not in files]
+    if missing:
+        found = len(WITHOUT) + 1 - len(missing)
+        lines.append(
+            f"Found {found} of the {len(WITHOUT) + 1} files: {'; '.join(missing)}."
+        )
+    else:
+        lines.append(f"Found all {len(WITHOUT) + 1} files.")
+    if count < MIN_NIGHTS:
+        lines.append(
+            f"Most rows need {MIN_NIGHTS} nights, so most will say not enough data yet."
+        )
+    return lines
+
+
+def short_line(count):
+    """The list's line when the export has too few nights for any row."""
+    return (
+        f"Your export has {count} nights. Every row needs at least {MIN_NIGHTS}, so "
+        "none has a result yet."
+    )
+
+
+def short_sentence(count, first, last):
+    """Box 3's sentence when the export has too few nights for any row."""
+    return f"Your export has {count} nights, {span(first, last)}."

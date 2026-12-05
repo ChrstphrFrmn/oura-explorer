@@ -1,0 +1,136 @@
+"""Tests for an export: an upload read in memory, from a zip or the CSV files, what
+can't be read, and the results worked out from it."""
+
+import gzip
+import io
+import re
+import zipfile
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from oura_explorer import export as export_module
+from oura_explorer.export import Export, NotAnExport, uploaded_files
+from oura_explorer.load import folder_files
+from oura_explorer.wording import NO_NIGHTS, NO_SLEEP_FILE, TOO_BIG, UNREADABLE
+
+DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
+
+
+class Upload(io.BytesIO):
+    """An uploaded file, as Streamlit hands it over: bytes with a name and a size."""
+
+    def __init__(self, name, data):
+        super().__init__(data)
+        self.name, self.size = name, len(data)
+
+
+def demo_bytes():
+    """The demo export's files the site reads, by name, unpacked."""
+    files = {}
+    for name, path in folder_files(DEMO_EXPORT).items():
+        data = Path(path).read_bytes()
+        files[name] = gzip.decompress(data) if path.endswith(".gz") else data
+    return files
+
+
+def zipped(files, folder="oura_export/"):
+    """An uploaded zip holding files, in a folder as Oura's own export does."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, data in files.items():
+            archive.writestr(folder + name, data)
+    return Upload("oura-export.zip", buffer.getvalue())
+
+
+@pytest.fixture(scope="module")
+def demo():
+    """The demo export's files, unpacked, and the demo export read from its folder."""
+    return demo_bytes(), Export.from_folder(DEMO_EXPORT)
+
+
+def test_a_zip_gives_the_same_nights_as_the_demo_folder(demo):
+    """Read in memory from a zip, the demo export gives exactly the demo's nights."""
+    files, from_folder = demo
+    from_zip = Export.from_upload([zipped(files)])
+    pd.testing.assert_frame_equal(from_zip.nightly, from_folder.nightly)
+    assert from_zip.files == set(files)
+
+
+def test_the_csv_files_work_too(demo):
+    """The CSV files themselves, uploaded together, give the same nights as the zip."""
+    files, from_folder = demo
+    from_csvs = Export.from_upload([Upload(name, data) for name, data in files.items()])
+    pd.testing.assert_frame_equal(from_csvs.nightly, from_folder.nightly)
+
+
+def test_only_the_files_the_site_reads_are_taken():
+    """Tags, notes and anything else in the zip are left where they are."""
+    upload = zipped(
+        {
+            "sleepmodel.csv": b"id;day\n",
+            "tag.csv": b"secret",
+            "note.csv": b"secret",
+            "__MACOSX/._sleepmodel.csv": b"junk",
+        }
+    )
+    assert set(uploaded_files([upload])) == {"sleepmodel.csv"}
+
+
+def test_a_zip_too_big_once_unpacked_is_refused(monkeypatch):
+    """The sizes are checked before anything is unpacked."""
+    monkeypatch.setattr(export_module, "MAX_UNPACKED", 10)
+    with pytest.raises(NotAnExport, match=re.escape(TOO_BIG)):
+        uploaded_files([zipped({"sleepmodel.csv": b"x" * 11})])
+
+
+@pytest.mark.parametrize(
+    "upload, why",
+    [
+        (Upload("photo.zip", b"not a zip"), NO_SLEEP_FILE),
+        (zipped({"workout.csv": b"id;day\n1;2026-01-01\n"}), NO_SLEEP_FILE),
+        (
+            Upload("sleepmodel.csv", b"id,day,type\n1,2026-01-01,long_sleep\n"),
+            UNREADABLE,
+        ),
+        (zipped({"sleepmodel.csv": b"id;day;type\n"}), UNREADABLE),
+    ],
+)
+def test_what_isnt_an_oura_export_says_why(upload, why):
+    """No sleep file, or one the site can't read, gives a plain reason."""
+    with pytest.raises(NotAnExport, match=re.escape(why)):
+        Export.from_upload([upload])
+
+
+def test_a_sleep_file_with_no_nights_says_so(demo):
+    """A sleep file with its columns but no rows has no nights to show."""
+    files, _ = demo
+    header = files["sleepmodel.csv"].split(b"\n")[0] + b"\n"
+    with pytest.raises(NotAnExport, match=re.escape(NO_NIGHTS)):
+        Export.from_upload([zipped({"sleepmodel.csv": header})])
+
+
+def test_a_missing_file_leaves_out_only_what_needs_it(demo):
+    """Without the sleep score file, the export has every sleep measure but that one."""
+    files, from_folder = demo
+    without = {name: data for name, data in files.items() if name != "dailysleep.csv"}
+    export = Export.from_upload([zipped(without)])
+    assert export.measures() == [
+        m for m in from_folder.measures() if m != "sleep_score"
+    ]
+
+
+def test_a_date_range_counts_back_from_the_last_night(demo):
+    """The last 92 days end on the export's last night and start after 92 days back."""
+    _, export = demo
+    nights, last = export.nights_in(92), export.nightly.index.max()
+    assert nights.index.max() == last
+    assert (last - nights.index.min()).days < 92
+    assert export.nights_in(None) is export.nightly
+
+
+def test_each_result_is_worked_out_once(demo):
+    """Asking again for the same result gives back the one already worked out."""
+    _, export = demo
+    assert export.next_day_rows("rem_min", 92) is export.next_day_rows("rem_min", 92)

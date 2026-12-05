@@ -1,9 +1,14 @@
 """Tests for loading an Oura export into DuckDB."""
 
+import gzip
+import io
 from datetime import date, datetime
 from pathlib import Path
 
-from oura_explorer.load import load_export, night_summary
+import pandas as pd
+
+from oura_explorer.bars import nightly_frame
+from oura_explorer.load import folder_files, load_export, load_files, night_summary
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 SLEEP_COLUMNS = [
@@ -110,3 +115,16 @@ def test_missing_and_header_only_files_give_empty_tables(tmp_path):
     con = load_export(tmp_path)
     assert night_summary(con) == (0, None, None)
     assert con.execute("SELECT count(*) FROM steps").fetchone() == (0,)
+
+
+def test_files_in_memory_load_like_files_on_disk():
+    """The demo export's files, read from memory as an upload's are, give the same
+    nights as the files on disk."""
+    files = {}
+    for name, path in folder_files(DEMO_EXPORT).items():
+        data = Path(path).read_bytes()
+        files[name] = io.BytesIO(
+            gzip.decompress(data) if path.endswith(".gz") else data
+        )
+    on_disk = nightly_frame(load_export(DEMO_EXPORT))
+    pd.testing.assert_frame_equal(nightly_frame(load_files(files)), on_disk)

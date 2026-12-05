@@ -1,9 +1,17 @@
 """Smoke tests: page 1 runs from top to bottom, for every sleep measure."""
 
+import csv
+import io
+from pathlib import Path
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from oura_explorer.wording import MEASURES
+from oura_explorer.export import Export
+from oura_explorer.load import folder_files
+from oura_explorer.wording import MEASURES, SHORT_HEAD, short_line
+
+DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
 
 def box_html(app):
@@ -84,3 +92,53 @@ def test_the_header_shows_a_logo_when_there_is_one(tmp_path, monkeypatch):
     assert page.brand_name() == (
         '<img class="logo" src="data:image/png;base64,iVBORw0KGgo=" alt="Oura Explorer">'
     )
+
+
+def uploaded(since, skip=()):
+    """An upload made from the demo export's nights since a date, without the files in
+    skip and without the two biggest, which these tests don't need."""
+    files = {}
+    for name, path in folder_files(DEMO_EXPORT).items():
+        if name in {"stepcount.csv", "importedheartrate.csv", *skip}:
+            continue
+        rows = list(csv.reader(Path(path).open(newline=""), delimiter=";"))
+        day = rows[0].index("day" if "day" in rows[0] else "timestamp")
+        kept = io.StringIO()
+        csv.writer(kept, delimiter=";").writerows(
+            [rows[0], *(row for row in rows[1:] if row[day][:10] >= since)]
+        )
+        files[name] = io.BytesIO(kept.getvalue().encode())
+    return Export(files)
+
+
+def test_a_short_upload_says_why_its_list_is_empty():
+    """45 nights: the page still opens, and the list and box 3 say why nothing shows."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["uploaded"] = uploaded("2026-08-16")
+    app.run()
+    assert not app.exception
+    page = " ".join(html.proto.body for html in app.get("html"))
+    assert short_line(45) in page
+    assert SHORT_HEAD in page
+    assert app.button(key="demo").label == "Back to the demo"
+
+
+def test_a_sleep_measure_the_upload_lacks_leaves_the_menu():
+    """Sleep score was picked, and the upload has no sleep scores: the menu drops it."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["uploaded"] = uploaded("2026-05-01", skip={"dailysleep.csv"})
+    app.session_state["outcome"] = "sleep_score"
+    app.run()
+    assert not app.exception
+    assert app.selectbox(key="outcome").options == [
+        "REM sleep",
+        "Time asleep",
+        "Deep sleep",
+        "HRV",
+        "Lowest heart rate",
+        "Average heart rate",
+        "Time to fall asleep",
+        "Final wake-up time",
+        "Sleep efficiency",
+    ]
+    assert app.selectbox(key="outcome").value == "rem_min"

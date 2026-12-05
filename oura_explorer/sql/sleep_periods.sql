@@ -18,4 +18,4 @@ SELECT
     CAST(average_hrv AS DOUBLE),
     CAST(average_heart_rate AS DOUBLE),
     CAST(lowest_heart_rate AS DOUBLE)
-FROM read_csv($path, delim = ';', header = true, all_varchar = true);
+FROM raw;
