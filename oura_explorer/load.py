@@ -1,6 +1,7 @@
 """Load an Oura export into a DuckDB database that lives only for this visit.
 
-The SQL is in the sql/ folder next to this file, one file per table.
+The SQL is in the sql/ folder next to this file, one file per table. Each export file
+is read here, every column as text, into a view called raw that its SQL reads from.
 """
 
 from importlib.resources import files
@@ -35,6 +36,12 @@ def sql(name):
     return (SQL / f"{name}.sql").read_text()
 
 
+def folder_files(folder):
+    """The export files the site reads that are in folder, by name, with their paths."""
+    files = {name: export_file(folder, name) for name in EXPORT_FILES.values()}
+    return {name: str(path) for name, path in files.items() if path}
+
+
 def export_file(folder, name):
     """Return the path of an export file, or of its gzipped copy, if it has any content.
 
@@ -47,19 +54,27 @@ def export_file(folder, name):
 
 
 def load_export(folder):
-    """Load the Oura export in folder into a new in-memory DuckDB database.
+    """Load the Oura export in folder into a new in-memory DuckDB database."""
+    return load_files(folder_files(folder))
 
-    Reads the files the site uses into tables, then builds the nights, the naps and,
-    from them, the nightly table: one row per night with the sleep measures and factors.
-    A file that is missing or empty gives an empty table.
-    Returns the open connection.
+
+def load_files(files):
+    """Load an Oura export's files into a new in-memory DuckDB database.
+
+    files maps the name of each export file the site reads to its path or to a file
+    object holding it, so an upload is read without touching the disk. Reads the files
+    into tables, then builds the nights, the naps and, from them, the nightly table: one
+    row per night with the sleep measures and factors. A missing file gives an empty
+    table. Returns the open connection.
     """
     con = duckdb.connect()
     con.execute(sql("schema"))
     for table, name in EXPORT_FILES.items():
-        path = export_file(folder, name)
-        if path:
-            con.execute(sql(table), {"path": str(path)})
+        if name in files:
+            raw = con.read_csv(files[name], sep=";", header=True, all_varchar=True)
+            raw.create_view("raw")
+            con.execute(sql(table))
+    con.execute("DROP VIEW IF EXISTS raw")
     for table in BUILT_TABLES:
         con.execute(sql(table))
     return con
