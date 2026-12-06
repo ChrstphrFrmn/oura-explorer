@@ -6,7 +6,8 @@ read in memory, never written to disk, and kept only in the visit that uploaded 
 
 import io
 import zipfile
-from functools import wraps
+import zlib
+from functools import partial, wraps
 from pathlib import PurePosixPath
 
 import duckdb
@@ -26,6 +27,7 @@ from oura_explorer.wording import (
     NO_NIGHTS,
     NO_SLEEP_FILE,
     TOO_BIG,
+    TWICE,
     UNREADABLE,
 )
 
@@ -33,6 +35,15 @@ READ = set(EXPORT_FILES.values())
 # The most the files the site reads may come to once unpacked, so that an upload can't
 # fill the server's memory. The demo export's come to about 95 MB.
 MAX_UNPACKED = 500_000_000
+# What reading a zip can raise when it isn't one, is damaged, is locked with a password,
+# is packed in a way Python can't unpack, or is cut short.
+ZIP_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    RuntimeError,
+    NotImplementedError,
+    EOFError,
+)
 
 
 class NotAnExport(ValueError):
@@ -42,29 +53,47 @@ class NotAnExport(ValueError):
 def uploaded_files(uploads):
     """The export files the site reads, by name, from uploaded files: a zip, with them at
     its top or in a folder inside it, or the CSV files themselves. Each is a file object
-    in memory. No other file in an upload is opened."""
-    files = {}
-    for upload in uploads:
-        if zipfile.is_zipfile(upload):
-            files.update(zipped_files(upload))
-        elif upload.name in READ and upload.size:
-            files[upload.name] = upload.getvalue()
-    if sum(len(data) for data in files.values()) > MAX_UNPACKED:
+    in memory.
+
+    Every file is picked by its name before anything is read, so no other file in an
+    upload is ever opened. Still before reading, two files with the same name are
+    refused (one export at a time), and so are files that come to more than
+    MAX_UNPACKED in all. A zip that can't be read gets its plain reason.
+    """
+    found = [entry for upload in uploads for entry in export_entries(upload)]
+    names = [name for name, _, _ in found]
+    twice = next((name for name in names if names.count(name) > 1), None)
+    if twice:
+        raise NotAnExport(TWICE.format(name=twice))
+    if sum(size for _, size, _ in found) > MAX_UNPACKED:
         raise NotAnExport(TOO_BIG)
-    return {name: io.BytesIO(data) for name, data in files.items()}
+    return {name: io.BytesIO(read_zip(read)) for name, _, read in found}
 
 
-def zipped_files(upload):
-    """The export files the site reads from an uploaded zip, by name, as bytes. Their
-    sizes are checked before anything is unpacked."""
-    with zipfile.ZipFile(upload) as archive:
-        members = {PurePosixPath(m.filename).name: m for m in archive.infolist()}
-        wanted = {
-            name: m for name, m in members.items() if name in READ and m.file_size
-        }
-        if sum(m.file_size for m in wanted.values()) > MAX_UNPACKED:
-            raise NotAnExport(TOO_BIG)
-        return {name: archive.read(m) for name, m in wanted.items()}
+def export_entries(upload):
+    """The files the site reads in one uploaded file, found by name without reading
+    them: (name, size, read), where read() gives the bytes. A zip gives the ones inside
+    it, by their sizes in its list of contents; a CSV file gives itself if the site
+    reads it; anything else gives nothing."""
+    if not upload.name.lower().endswith(".zip"):
+        wanted = upload.name in READ and upload.size
+        return [(upload.name, upload.size, upload.getvalue)] if wanted else []
+    archive = read_zip(partial(zipfile.ZipFile, upload))
+    members = [(PurePosixPath(m.filename).name, m) for m in archive.infolist()]
+    return [
+        (name, member.file_size, partial(archive.read, member))
+        for name, member in members
+        if name in READ and member.file_size
+    ]
+
+
+def read_zip(step):
+    """What step() gives, where step opens a zip or reads a file in one. A zip that
+    can't be read gives NotAnExport with the plain reason instead of an error."""
+    try:
+        return step()
+    except ZIP_ERRORS as error:
+        raise NotAnExport(UNREADABLE) from error
 
 
 def keep(method):

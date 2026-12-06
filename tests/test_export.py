@@ -19,6 +19,7 @@ from oura_explorer.wording import (
     NO_NIGHTS,
     NO_SLEEP_FILE,
     TOO_BIG,
+    TWICE,
     UNREADABLE,
 )
 
@@ -31,6 +32,20 @@ class Upload(io.BytesIO):
     def __init__(self, name, data):
         super().__init__(data)
         self.name, self.size = name, len(data)
+
+
+class Unread:
+    """An uploaded file with a name and a size that fails the test if anything reads it:
+    every other method it has fails when it's called."""
+
+    def __init__(self, name, size=100):
+        self.name, self.size = name, size
+
+    def __getattr__(self, method):
+        def fail(*args):
+            raise AssertionError(f"{self.name} was read ({method})")
+
+        return fail
 
 
 def demo_bytes():
@@ -95,7 +110,7 @@ def test_a_zip_too_big_once_unpacked_is_refused(monkeypatch):
 @pytest.mark.parametrize(
     "upload, why",
     [
-        (Upload("photo.zip", b"not a zip"), NO_SLEEP_FILE),
+        (Upload("photo.zip", b"not a zip"), UNREADABLE),
         (zipped({"workout.csv": b"id;day\n1;2026-01-01\n"}), NO_SLEEP_FILE),
         (
             Upload("sleepmodel.csv", b"id,day,type\n1,2026-01-01,long_sleep\n"),
@@ -108,6 +123,66 @@ def test_what_isnt_an_oura_export_says_why(upload, why):
     """No sleep file, or one the site can't read, gives a plain reason."""
     with pytest.raises(NotAnExport, match=re.escape(why)):
         Export.from_upload([upload])
+
+
+def test_a_file_the_site_doesnt_read_is_never_opened():
+    """A loose note or tag file is passed over by its name alone."""
+    assert uploaded_files([Unread("note.csv"), Unread("tag.csv")]) == {}
+
+
+def test_the_size_limit_counts_every_file_before_reading_any(monkeypatch):
+    """Two files under the limit alone but over it together are refused unread."""
+    monkeypatch.setattr(export_module, "MAX_UNPACKED", 10)
+    with pytest.raises(NotAnExport, match=re.escape(TOO_BIG)):
+        uploaded_files([Unread("sleepmodel.csv", 6), Unread("heartrate.csv", 6)])
+
+
+SMALL = {"sleepmodel.csv": b"id;day\n", "heartrate.csv": b"timestamp;bpm\n"}
+
+
+@pytest.mark.parametrize(
+    "uploads",
+    [
+        [zipped({"a/sleepmodel.csv": b"id;day\n", "b/sleepmodel.csv": b"id;day\n"})],
+        [zipped(SMALL), zipped(SMALL)],
+        [zipped(SMALL), *(Upload(name, data) for name, data in SMALL.items())],
+    ],
+    ids=["two in one zip", "two zips", "a zip and its CSV files"],
+)
+def test_two_files_with_the_same_name_are_refused(uploads):
+    """One export at a time: a second file with a name already taken is refused."""
+    with pytest.raises(
+        NotAnExport, match=re.escape(TWICE.format(name="sleepmodel.csv"))
+    ):
+        uploaded_files(uploads)
+
+
+# A sleep file that doesn't pack down to almost nothing, so a zip of it has real
+# packed data to damage.
+NUMBERS = "".join(f"{i};{i * 7919 % 10007}\n" for i in range(3000)).encode()
+
+
+def damaged(data):
+    """The zip with part of its packed data overwritten."""
+    broken = bytearray(data)
+    broken[100:140] = bytes(40)
+    return bytes(broken)
+
+
+def locked(data):
+    """The zip marked as locked with a password, the way a password-protected zip is."""
+    marked = bytearray(data)
+    for header, flags in ((b"PK\x03\x04", 6), (b"PK\x01\x02", 8)):
+        marked[marked.find(header) + flags] |= 1
+    return bytes(marked)
+
+
+@pytest.mark.parametrize("spoil", [damaged, locked])
+def test_a_zip_that_cant_be_read_says_so(spoil):
+    """A damaged zip, or one locked with a password, gets the plain reason."""
+    data = spoil(zipped({"sleepmodel.csv": NUMBERS}).getvalue())
+    with pytest.raises(NotAnExport, match=re.escape(UNREADABLE)):
+        Export.from_upload([Upload("oura-export.zip", data)])
 
 
 def test_a_sleep_file_with_no_nights_says_so(demo):
