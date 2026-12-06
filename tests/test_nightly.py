@@ -102,8 +102,10 @@ def test_no_imported_heart_rate_leaves_hard_minutes_empty(one_day, tmp_path):
     assert con.execute("SELECT count(hard_min) FROM nightly").fetchone() == (0,)
 
 
-def test_demo_export_matches_the_change_3_counts():
-    """The demo export gives the night counts from the Change 3 and Change 2 runs."""
+def test_demo_export_gives_the_counts_found_before_the_site():
+    """The demo export gives the night counts found before the site was built, with the
+    day counted up to 3 hours before the normal bedtime and hard minutes from the
+    watch."""
     con = load_export(DEMO_EXPORT)
     counts = con.execute("""
         SELECT

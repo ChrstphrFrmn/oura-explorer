@@ -31,9 +31,9 @@ from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
-# REM on the demo export, minutes of REM per unit of each term and its label: with the
-# Workouts bar, workouts first in the day (Change 2 run), and without it (Change 4 run,
-# an export with no watch).
+# REM on the demo export, minutes of REM per unit of each term and its label, as found
+# before the site was built: with the workouts bar, which comes first in the day, and
+# without it, as for an export with no watch.
 REM_TERMS = {
     "last_sleep_h": (-1.79, "No clear link"),
     "weekend": (-1.71, "No clear link"),
@@ -179,7 +179,8 @@ def test_demo_rem_bars_match_the_change_2_run(demo):
 
 
 def test_without_a_watch_there_is_no_workouts_bar(demo):
-    """With no hard minutes, no bar holds workouts and REM is back to the Change 4 run."""
+    """With no hard minutes, no bar holds workouts and REM's numbers are the ones found
+    without workouts."""
     result = linked_bars(demo.assign(hard_min=np.nan), "rem_min")
     assert "hard_min" not in result
     assert not any("hard_min" in bar["held"] for bar in result.values())
@@ -233,8 +234,9 @@ def test_too_few_nights_for_a_normal_bedtime_means_no_bedtime_bar(demo):
     assert bedtime_breakdown(first_nights, "rem_min") is None
 
 
-def test_demo_month_version_matches_the_change_3_run(demo):
-    """Without workouts, the month version gives the Change 3 numbers for two REM bars."""
+def test_demo_month_version_matches_the_earlier_run(demo):
+    """Without workouts, comparing nights within calendar months gives the numbers found
+    when that was the way, for two REM bars."""
     without = demo.assign(hard_min=np.nan)
     bars = linked_bars(without, "rem_min", compare="same month")
     later = bars["bedtime"]["terms"]["later"]

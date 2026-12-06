@@ -1,5 +1,5 @@
 -- The table every page queries: one row per night with the 10 sleep measures and the
--- factors. Workouts, tags and cycle phase come later.
+-- factors. Tags and cycle phase aren't in it.
 CREATE TABLE nightly AS
 SELECT
     n.night,

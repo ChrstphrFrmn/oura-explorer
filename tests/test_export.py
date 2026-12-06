@@ -6,6 +6,7 @@ import gzip
 import io
 import re
 import zipfile
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -30,6 +31,7 @@ class Upload(io.BytesIO):
     """An uploaded file, as Streamlit hands it over: bytes with a name and a size."""
 
     def __init__(self, name, data):
+        """The file's bytes, with its name and its size."""
         super().__init__(data)
         self.name, self.size = name, len(data)
 
@@ -39,13 +41,16 @@ class Unread:
     every other method it has fails when it's called."""
 
     def __init__(self, name, size=100):
+        """A file with this name and size, and nothing in it to read."""
         self.name, self.size = name, size
 
     def __getattr__(self, method):
-        def fail(*args):
-            raise AssertionError(f"{self.name} was read ({method})")
+        """Any method it doesn't have: one that fails the test when it's called."""
+        return partial(self.fail, method)
 
-        return fail
+    def fail(self, method, *args):
+        """Fail the test: something called a method that reads the file."""
+        raise AssertionError(f"{self.name} was read ({method})")
 
 
 def demo_bytes():

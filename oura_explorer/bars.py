@@ -230,8 +230,8 @@ def lookalikes_in(nightly, everything):
     """The look-alikes for some of a person's nights, decided once from all of them.
 
     Which bars are look-alikes is worked out from every night (everything) and reused
-    for any date range (Change 5), so a range can't flip a pair near the cutoff. Only
-    the bars whose columns vary in nightly are kept.
+    for any date range, so a range can't flip a pair near the cutoff. Only the bars
+    whose columns vary in nightly are kept.
     """
     here = lookalikes(nightly).index
     full = lookalikes(everything)

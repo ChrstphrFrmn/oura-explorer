@@ -101,6 +101,7 @@ def keep(method):
 
     @wraps(method)
     def kept(self, *args):
+        """The result for these arguments: worked out the first time, then kept."""
         key = (method.__name__, *args)
         if key not in self.results:
             self.results[key] = method(self, *args)
@@ -113,6 +114,8 @@ class Export:
     """One export's database and nightly table, with each result worked out once."""
 
     def __init__(self, files):
+        """Load the export's files (by name, each a path or a file object in memory)
+        into its own database, and build its nightly table."""
         self.files = set(files)
         self.con = load_files(files)
         self.nightly = nightly_frame(self.con)
@@ -162,8 +165,8 @@ class Export:
 
     @keep
     def matching(self, days):
-        """Which bars are look-alikes in a date range, decided from every night
-        (Change 5)."""
+        """Which bars are look-alikes in a date range, decided once from every night, so
+        a shorter range can't flip a pair near the cutoff."""
         return lookalikes_in(self.nights_in(days), self.nightly)
 
     @keep
