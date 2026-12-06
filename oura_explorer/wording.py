@@ -628,7 +628,7 @@ def box(outcome, term, bar, tested, breakdown, normal, hard):
     if term in OVERLAP_FACTORS and outcome in OVERLAP_MEASURES:
         note = OVERLAP_NOTE
     split_head = split_text = ""
-    if term in ("later", "earlier") and breakdown:
+    if term in ("later", "earlier") and breakdown and term in breakdown["sides"]:
         found = split(measure, term, estimate, breakdown["sides"][term])
         if found:
             split_head, split_text = found

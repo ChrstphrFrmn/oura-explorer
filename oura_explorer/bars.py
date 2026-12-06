@@ -3,8 +3,15 @@
 A bar compares nights at most 15 days apart. For every pair of the bar's nights 1 to 15
 days apart, it takes the later night minus the earlier one, for the sleep measure, the
 factor and everything the bar is matched on, and fits one slope through zero to all the
-pairs' changes. Every night is in many pairs, so how sure the bar is gets worked out
+pairs' changes. Every night is in many pairs, so the standard error gets worked out
 night by night, each night counted once: Newey-West with 7 lags, nights in date order.
+
+How sure a bar is comes from counting, not from the normal curve, which is too sure
+with a few months of nights. The bar's own comparison is fitted on 10,000 made-up sleep
+measures with no link to the factor, built from the bar's own nights (see Null), and p
+is how often one of them gives a result at least as strong as the real one. The 95%
+range is as wide as those made-up results need, so it leaves out zero exactly when
+p < 0.05.
 
 The Advanced view also works out each bar four other ways, on the same nights: within
 7 days, within 30 days, with no time limit, and within calendar months. A bar whose
@@ -12,8 +19,8 @@ label isn't the same every way gets a mark.
 """
 
 import math
-from functools import partial
-from statistics import NormalDist
+import zlib
+from functools import cached_property, partial
 from typing import Callable, NamedTuple
 
 import numpy as np
@@ -24,9 +31,15 @@ LAGS = 7
 MIN_NIGHTS = 60
 MIN_PAIRED_YES = 20
 LOOKALIKE_R = 0.5
-Z = NormalDist().inv_cdf(0.975)
+# How sure a result is: RUNS made-up outcomes, fitted BLOCK at a time to keep memory
+# small, and some evidence when luck alone does it less than 1 time in LINE.
+RUNS = 10_000
+BLOCK = 2_500
+LINE = 20
 # Newey-West's weight for each lag (Bartlett).
 WEIGHTS = 1 - np.arange(1, LAGS + 1) / (LAGS + 1)
+# The day-to-day correlations the made-up outcomes can have (see Null).
+LIKENESS = np.round(np.arange(-0.4, 0.9001, 0.05), 2)
 
 
 class Bar(NamedTuple):
@@ -191,6 +204,19 @@ class Design:
         Y -= r.each[:, None] * (running[r.last] - running[r.first])
         return Y
 
+    @cached_property
+    def matrix(self):
+        """L as a nights-by-nights matrix, for the likeness table (see Null)."""
+        r = self.reach
+        column = np.arange(len(r.first))
+        inside = (column >= r.first[:, None]) & (column < r.last[:, None])
+        return np.diag(r.own) - r.each[:, None] * inside
+
+    @cached_property
+    def lags(self):
+        """The days between every two nights, nights by nights."""
+        return np.abs(self.days[:, None] - self.days[None, :])
+
     def _fit(self, Y):
         """The slopes of the columns that move, and each night's residual, for each
         outcome (column) of Y."""
@@ -217,6 +243,114 @@ class Design:
         found[0][self.moves] = slopes[:, 0]
         found[1][self.moves] = [self._error(j, E)[0] for j in range(len(slopes))]
         return found
+
+    def sizes(self, k, Y):
+        """|slope over standard error| of column k, for each outcome (column) of Y."""
+        j = self.place[k]
+        slopes, E = self._fit(Y)
+        return np.abs(slopes[j] / self._error(j, E))
+
+    def estimate(self, k, y, name, runs=RUNS):
+        """Column k's slope for the outcome y with its standard error, p and 95% range,
+        or None when the column doesn't change.
+
+        The odds come from runs made-up outcomes with no link to the column (see Null),
+        drawn from a seed made from name, so the same nights always get the same odds.
+        """
+        if not self.moves[k]:
+            return None
+        slopes, errors = self.fit(y)
+        seed = zlib.crc32(name.encode())
+        return estimate(slopes[k], errors[k], Null(self, k).made_up(y, seed, runs))
+
+
+class Null:
+    """Column k of a design with its link set to zero, and made-up outcomes from it.
+
+    A night's leftover is what's left of the outcome once everything else the bar takes
+    into account and the nights around it are taken out: its residual in the fit
+    without column k. A made-up outcome is built from the leftovers night by night:
+    each night carries over its share of the made-up night before, as alike from one
+    day to the next as the leftovers are, plus its own part of the leftover with a
+    coin flip for its sign. So the made-up outcomes have no link to the column, but
+    each night is as noisy as it really was and neighboring nights are as alike as they
+    really are. (A wild bootstrap with the link set to zero and coin-flip signs,
+    rebuilt day by day: the recursive-design wild bootstrap of Gonçalves and Kilian,
+    2004.)
+    """
+
+    def __init__(self, design, k):
+        others = np.delete(np.arange(design.X.shape[1]), design.place[k])
+        self.design, self.k = design, k
+        self.U = design.C[:, others]
+        self.B = np.linalg.inv(design.X[:, others].T @ self.U)
+
+    def leftovers(self, y):
+        """Each night's leftover of the outcome y."""
+        d = self.design
+        Ly = d.compare(y[:, None])[:, 0]
+        return (Ly - self.U @ (self.B @ (self.U.T @ y))) / d.reach.count
+
+    def table(self):
+        """How alike back-to-back days' leftovers come out, on average, when the noise
+        behind them has each day-to-day correlation in LIKENESS. Exact, from the design:
+        no random numbers.
+
+        The leftovers are M y, with M = (L - L X0 B X0' L) / count. For noise whose
+        correlation between nights t days apart is r to the power t, the expected sums
+        of products of back-to-back leftovers are sums over every two nights of r to
+        the power of the days between them, weighted by M's rows. Those weights are
+        added up once by the days between the nights, so each correlation costs only a
+        short sum.
+        """
+        d = self.design
+        a = np.flatnonzero(np.diff(d.days) == 1)  # nights followed by the next day's
+        M = (d.matrix - self.U @ self.B @ self.U.T) / d.reach.count[:, None]
+        half = np.zeros(len(M))
+        np.add.at(half, a, 0.5)
+        np.add.at(half, a + 1, 0.5)
+        lags = d.lags.ravel()
+        cross = np.bincount(lags, weights=(M[a].T @ M[a + 1]).ravel())
+        squares = np.bincount(lags, weights=((M * half[:, None]).T @ M).ravel())
+        powers = LIKENESS[:, None] ** np.arange(len(cross))
+        return (powers @ cross) / np.maximum(powers @ squares, 1e-300)
+
+    def likeness(self, E):
+        """The day-to-day correlation of the noise behind the leftovers E.
+
+        Taking out the nights around a night makes the leftovers look less alike than
+        the noise behind them, so the correlation of back-to-back days' leftovers is
+        read back off the table. 0 with fewer than 5 back-to-back days.
+        """
+        a = np.flatnonzero(np.diff(self.design.days) == 1)
+        if len(a) < 5:
+            return 0.0
+        table = self.table()
+        if not np.all(np.diff(table) > 0):
+            return 0.0
+        squares = 0.5 * (E[a] @ E[a] + E[a + 1] @ E[a + 1])
+        seen = E[a] @ E[a + 1] / squares if squares > 0 else 0.0
+        return float(np.interp(seen, table, LIKENESS))
+
+    def made_up(self, y, seed, runs=RUNS):
+        """The sorted sizes (|slope over standard error|) of column k on runs made-up
+        outcomes built from the outcome y."""
+        E = self.leftovers(y)
+        carry = self.likeness(E) ** np.diff(self.design.days)
+        own = E - np.concatenate([[0.0], carry * E[:-1]])  # each night's own part
+        rng = np.random.default_rng(seed)
+        sizes = []
+        for done in range(0, runs, BLOCK):
+            Y = own[:, None] * coins(rng, (len(E), min(BLOCK, runs - done)))
+            for night in range(1, len(Y)):
+                Y[night] += carry[night - 1] * Y[night - 1]
+            sizes.append(self.design.sizes(self.k, Y))
+        return np.sort(np.concatenate(sizes))
+
+
+def coins(rng, shape):
+    """A fair coin flip for every entry: +1 or -1."""
+    return rng.integers(0, 2, size=shape, dtype=np.int8) * 2.0 - 1.0
 
 
 def fit_window(y, X, days, window=WINDOW):
@@ -351,14 +485,25 @@ def held_columns(bar, corr):
     ]
 
 
-def estimate(slope, error):
-    """A slope with its standard error, 95% range and two-sided p (normal curve)."""
+def estimate(slope, error, made_up):
+    """A slope with its standard error, 95% range and two-sided p.
+
+    made_up holds the sorted sizes (|slope over standard error|) of the same fit on
+    made-up outcomes with no link. p is the share of them at least as strong as this
+    result, counting this one, so it's never 0. The range is the slope plus or minus
+    the size a result has to beat for p < 1/LINE, times the standard error, so it
+    leaves out zero exactly when p < 1/LINE. It needs at least LINE made-up results.
+    """
+    runs = len(made_up)
+    as_strong = runs - np.searchsorted(made_up, abs(slope / error), side="left")
+    most = -(-(runs + 1) // LINE) - 2  # the most as strong that still gives p < 1/LINE
+    beat = made_up[runs - 1 - most]
     return {
         "effect": float(slope),
         "se": float(error),
-        "low": float(slope - Z * error),
-        "high": float(slope + Z * error),
-        "p": math.erfc(abs(slope / error) / math.sqrt(2)),
+        "low": float(slope - beat * error),
+        "high": float(slope + beat * error),
+        "p": float((1 + as_strong) / (runs + 1)),
     }
 
 
@@ -385,7 +530,8 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     paired with a no night, gets no terms: not enough data. With enough, a term whose
     column doesn't change between the nights compared gets no result either, and when
     the columns change together so that nothing can be told apart, the bar is marked
-    tied and no term gets a result.
+    tied and no term gets a result. Each term's odds come from its own made-up
+    outcomes (Design.estimate), named after the sleep measure, the term and the way.
     """
     spec, way = BARS[bar], COMPARISONS[compare]
     terms, matched = list(spec.terms), held_columns(bar, corr)
@@ -412,12 +558,11 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
         except np.linalg.LinAlgError:
             result["tied"] = True
         else:
-            slopes, errors = design.fit(y)
-            result["terms"] = {
-                term: estimate(slopes[k], errors[k])
+            found = {
+                term: design.estimate(k, y, f"{outcome} {term} {compare}")
                 for k, term in enumerate(terms)
-                if not np.isnan(slopes[k])
             }
+            result["terms"] = {t: each for t, each in found.items() if each is not None}
     return result
 
 
@@ -466,9 +611,11 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     changes most sleep measures. Each side of the bar (per hour earlier, per hour later)
     is the sum of two parts: the change in time asleep times what an hour of sleep goes
     with, and the rest, which goes with the bedtime at the same length of sleep. Both
-    come from the bar's own nights and matching. Returns None for time asleep itself,
-    when the export has no bedtime bar, or when there are too few nights. corr gives
-    the look-alikes, as for linked_bars.
+    come from the bar's own nights and matching, each with its own made-up outcomes;
+    the total's are named as the bar's, so it gets the bar's odds. A side whose column
+    doesn't change is left out. Returns None for time asleep itself, when the export
+    has no bedtime bar, or when there are too few nights. corr gives the look-alikes,
+    as for linked_bars.
     """
     corr = lookalikes(nightly) if corr is None else corr
     if outcome == "asleep_min" or "bedtime" not in corr.index:
@@ -484,21 +631,20 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     y = nights[outcome].to_numpy(float)
     asleep = nights["asleep_min"].to_numpy(float)
     bar = Design(X, reach, days)
-    total, total_se = bar.fit(y)
-    sleep, sleep_se = bar.fit(asleep)
-    rest, rest_se = Design(np.column_stack([X, asleep / 60]), reach, days).fit(y)
-    return {
-        "nights": len(nights),
-        "sides": {
-            side: {
-                "total": estimate(total[k], total_se[k]),
-                "sleep_min": estimate(sleep[k], sleep_se[k]),
-                "through_sleep": float(sleep[k] / 60 * rest[-1]),
-                "rest": estimate(rest[k], rest_se[k]),
+    same_sleep = Design(np.column_stack([X, asleep / 60]), reach, days)
+    per_hour = same_sleep.fit(y)[0][-1]  # what an hour of sleep goes with
+    split = {}
+    for k, side in enumerate(sides):
+        name = f"{outcome} {side} {compare}"
+        sleep = bar.estimate(k, asleep, f"{name} time asleep")
+        if sleep is not None:
+            split[side] = {
+                "total": bar.estimate(k, y, name),
+                "sleep_min": sleep,
+                "through_sleep": float(sleep["effect"] / 60 * per_hour),
+                "rest": same_sleep.estimate(k, y, f"{name} the rest"),
             }
-            for k, side in enumerate(sides)
-        },
-    }
+    return {"nights": len(nights), "sides": split}
 
 
 def every_way(nightly, outcome):

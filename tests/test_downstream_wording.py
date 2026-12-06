@@ -32,18 +32,21 @@ def box_for(demo, outcome, column):
 
 
 def test_hrv_calm_time_box(demo):
-    """The okayed board's box, word for word: a link, with the stress-and-calm note."""
+    """The okayed board's box, word for word: a link, with the stress-and-calm note.
+
+    Strong evidence on the board; some evidence since the odds come from made-up
+    next-day values."""
     words, found = box_for(demo, "average_hrv", "calm_share")
     assert words.sentence == (
         "Every 10 ms increase in your HRV is associated with calm time roughly 1.5 "
         "points higher the next day."
     )
     assert words.meaning == (
-        "Strong evidence: A result this strong would be unusual by chance, even with 9 "
-        "rows tested."
+        "Some evidence: A result this strong would be unusual in a single test. Across "
+        "the 9 rows tested, a result like this could turn up by chance."
     )
     assert words.range == (
-        "A 95% CI puts the range between 0.6 and 2.4 points higher (based on 204 "
+        "A 95% CI puts the range between 0.5 and 2.5 points higher (based on 204 "
         "nights)."
     )
     assert words.note.startswith("Oura works out its stress and calm readings")
@@ -61,7 +64,7 @@ def test_rem_daytime_nap_box(demo):
         "lower chance of taking a daytime nap the next day."
     )
     assert words.range == (
-        "A 95% CI puts the range between 2.0 and 10 percentage points lower (based on "
+        "A 95% CI puts the range between 1.5 and 11 percentage points lower (based on "
         "208 nights, including 26 followed by a daytime nap)."
     )
     assert (

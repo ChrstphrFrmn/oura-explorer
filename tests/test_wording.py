@@ -72,7 +72,7 @@ def test_rem_later_box(demo):
         "14 factors tested."
     )
     assert words.range == (
-        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 "
+        "A 95% CI puts the range between 2.1 and 8.3 minutes less (based on 240 "
         "nights)."
     )
     assert words.split == (
@@ -118,7 +118,7 @@ def test_yes_no_boxes(demo):
     )
     assert weekend.range == (
         "Best guess: roughly 1.7 minutes less on weekend nights. A 95% CI puts the "
-        "range between 7.6 minutes less and 4.2 minutes more (based on 263 nights, "
+        "range between 7.8 minutes less and 4.3 minutes more (based on 263 nights, "
         "including 76 on a weekend)."
     )
 

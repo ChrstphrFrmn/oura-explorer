@@ -4,7 +4,9 @@ Each row is one next-day thing. Like the bars, it compares nights at most 15 day
 it fits the next day's value on the night's sleep measure, over every pair of nights,
 matched on everything from before the person fell asleep. That's every Upstream bar's
 columns for that night, which includes the row's own value that day. A row isn't
-matched on other next-day things, or on the night's other sleep measures.
+matched on other next-day things, or on the night's other sleep measures. How sure a
+row is comes from made-up next-day values with no link to the sleep measure, as for
+the bars (bars.Null).
 """
 
 from typing import NamedTuple
@@ -20,7 +22,6 @@ from oura_explorer.bars import (
     Design,
     benjamini_hochberg,
     day_numbers,
-    estimate,
     in_a_pair,
     label,
     lookalikes,
@@ -108,7 +109,8 @@ def fit_row(nightly, outcome, column, matched):
     the row's own value that night is among what it's matched on. With enough nights, a
     row whose sleep measure doesn't change between the nights compared gets no
     estimate, and one whose columns change together so that nothing can be told apart
-    is marked tied.
+    is marked tied. The odds' made-up outcomes are named after the sleep measure and
+    the row.
     """
     row = ROWS[column]
     nights, lost = row_nights(nightly, outcome, column, matched)
@@ -127,12 +129,13 @@ def fit_row(nightly, outcome, column, matched):
         X = nights.drop(columns="next").to_numpy(float)
         y = nights["next"].to_numpy(float) * row.shown
         try:
-            slopes, errors = Design(X, near(days), days).fit(y)
+            design = Design(X, near(days), days)
         except np.linalg.LinAlgError:
             result["tied"] = True
         else:
-            if not np.isnan(slopes[0]):
-                result["estimate"] = estimate(slopes[0], errors[0])
+            found = design.estimate(0, y, f"{outcome} next day {column}")
+            if found is not None:
+                result["estimate"] = found
     return result
 
 
