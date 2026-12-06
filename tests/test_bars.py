@@ -27,6 +27,7 @@ from oura_explorer.bars import (
     pairs,
     partners,
 )
+from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -87,6 +88,18 @@ def test_the_worked_example():
     rem = np.array([50.0, 46.0, 44.0])
     slopes, _ = fit_window(rem, stress, day_numbers(nights[:3]))
     assert slopes[0] == pytest.approx(-0.3)
+
+
+def test_a_column_that_never_changes_is_left_out():
+    """The worked example with a column that never changes: the same slope, and none for
+    that column. Two columns that always change together can't be told apart."""
+    days = day_numbers(pd.DatetimeIndex(["2026-06-28", "2026-06-30", "2026-07-02"]))
+    stress, rem = np.array([10.0, 20.0, 30.0]), np.array([50.0, 46.0, 44.0])
+    slopes, errors = fit_window(rem, np.column_stack([stress, np.ones(3)]), days)
+    assert slopes[0] == pytest.approx(-0.3)
+    assert np.isnan(slopes[1]) and np.isnan(errors[1])
+    with pytest.raises(np.linalg.LinAlgError):
+        fit_window(rem, np.column_stack([stress, stress / 10]), days)
 
 
 def test_each_yes_night_needs_its_own_no_night():
@@ -163,6 +176,45 @@ def test_without_a_watch_there_is_no_workouts_bar(demo):
     assert "hard_min" not in result
     assert not any("hard_min" in bar["held"] for bar in result.values())
     check_terms(rem_terms(result), REM_TERMS_WITHOUT_WORKOUTS)
+
+
+def test_a_factor_that_never_changes_on_a_rows_nights_is_left_out(demo):
+    """Two evening naps, both on nights without heart rate before bed, so the heart rate
+    before bed row never sees one. Every row still gets its result, Upstream and
+    Downstream, instead of none."""
+    lonely = demo.assign(evening_nap=0.0)
+    no_heart_rate = lonely.index[lonely["bb_hr"].isna() & lonely["day_ok"]][:2]
+    lonely.loc[no_heart_rate, "evening_nap"] = 1.0
+    assert set(rem_terms(linked_bars(lonely, "rem_min"))) == set(REM_TERMS)
+    rows = downstream(lonely, "rem_min")
+    assert [column for column, row in rows.items() if "estimate" not in row] == [
+        "evening_nap"
+    ]
+
+
+def test_a_row_whose_factor_never_changes_gets_no_result(demo):
+    """Hard minutes only on 3 nights the workouts row can't use: that row has no result,
+    and every row that takes workouts into account still has one."""
+    still = demo.assign(hard_min=0.0)
+    still.loc[still.index[still["spread_min"].isna()][:3], "hard_min"] = 20.0
+    bars = linked_bars(still, "rem_min")
+    assert bars["hard_min"]["terms"] == {} and "tied" not in bars["hard_min"]
+    assert set(rem_terms(bars)) == set(REM_TERMS) - {"hard_min"}
+
+
+def test_factors_that_always_change_together_mark_the_row_tied(demo):
+    """The only daytime nap falls on the only evening nap's day, so the two columns are
+    the same: the before-bed rows, which take both into account, are tied."""
+    tied = demo.assign(napped=0.0, evening_nap=0.0)
+    day = tied.index[tied["bb_stress"].notna() & tied["stress_share"].notna()][100]
+    tied.loc[day, ["napped", "evening_nap"]] = 1.0
+    bars = linked_bars(tied, "rem_min")
+    assert [bar for bar, found in bars.items() if found.get("tied")] == [
+        "bb_stress",
+        "bb_hr",
+        "bb_steps_k",
+    ]
+    assert all("terms" not in bars[bar] for bar in ("bb_stress", "bb_hr"))
 
 
 def test_too_few_nights_for_a_normal_bedtime_means_no_bedtime_bar(demo):

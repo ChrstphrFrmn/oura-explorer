@@ -163,19 +163,31 @@ def fit_window(y, X, days, window=WINDOW):
     control. Returns the slopes and their standard errors. A night's score is the sum
     of its changes over its pairs times the average of its pair residuals, both taken
     as the night minus the other night; a night in no pair adds nothing.
+
+    A column that doesn't change in any pair holds no information, so it's left out
+    and the other slopes stay the same; its slope and standard error are NaN. Raises
+    LinAlgError when the columns that do change always change together, so their
+    slopes can't be told apart.
     """
     earlier, later = pairs(days, window)
     dX, dy = X[later] - X[earlier], y[later] - y[earlier]
+    moves = dX.any(axis=0)
+    dX = dX[:, moves]
+    if np.linalg.matrix_rank(dX) < dX.shape[1]:
+        raise np.linalg.LinAlgError("columns that always change together")
     bread = np.linalg.inv(dX.T @ dX)
-    slopes = bread @ dX.T @ dy
-    residuals = dy - dX @ slopes
-    changes, own = np.zeros_like(X), np.zeros_like(y)
+    fitted = bread @ dX.T @ dy
+    residuals = dy - dX @ fitted
+    changes, own = np.zeros((len(y), dX.shape[1])), np.zeros_like(y)
     for rows, sign in ((later, 1), (earlier, -1)):
         np.add.at(changes, rows, sign * dX)
         np.add.at(own, rows, sign * residuals)
     count = np.bincount(np.concatenate([earlier, later]), minlength=len(y))
     scores = changes * (own / np.maximum(count, 1))[:, None]
-    return slopes, np.sqrt(np.diag(bread @ newey_west(scores) @ bread))
+    slopes, errors = np.full(X.shape[1], np.nan), np.full(X.shape[1], np.nan)
+    slopes[moves] = fitted
+    errors[moves] = np.sqrt(np.diag(bread @ newey_west(scores) @ bread))
+    return slopes, errors
 
 
 def fit_month(y, X, months):
@@ -339,7 +351,10 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     compare names one of COMPARISONS. Every way uses the same nights (see bar_nights).
     A yes/no bar also counts its yes nights.
     A bar with too few nights, or a yes/no bar with too few yes nights that can be
-    paired with a no night, gets no terms: not enough data.
+    paired with a no night, gets no terms: not enough data. With enough, a term whose
+    column doesn't change between the nights compared gets no result either, and when
+    the columns change together so that nothing can be told apart, the bar is marked
+    tied and no term gets a result.
     """
     spec, way = BARS[bar], COMPARISONS[compare]
     terms, matched = list(spec.terms), held_columns(bar, corr)
@@ -359,10 +374,16 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     if enough:
         y = nights[outcome].to_numpy(float)
         X = pd.concat([nights[terms] / spec.unit, nights[matched]], axis=1)
-        slopes, errors = way.fit(y, X.to_numpy(float), place)
-        result["terms"] = {
-            term: estimate(slopes[k], errors[k]) for k, term in enumerate(terms)
-        }
+        try:
+            slopes, errors = way.fit(y, X.to_numpy(float), place)
+        except np.linalg.LinAlgError:
+            result["tied"] = True
+        else:
+            result["terms"] = {
+                term: estimate(slopes[k], errors[k])
+                for k, term in enumerate(terms)
+                if not np.isnan(slopes[k])
+            }
     return result
 
 

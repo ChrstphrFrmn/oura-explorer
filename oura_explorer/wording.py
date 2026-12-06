@@ -275,6 +275,19 @@ BEFORE_BED_LINE = (
     "Your bedtime is on that list because the hours before bed move when your bedtime "
     "does."
 )
+# A row with enough nights can still have no result (bars.fit_bar): its own factor
+# never changes between the nights compared, or factors in the comparison always change
+# together (tied). The list's footnote, then box 3.
+UNCHANGED = "it doesn't change on these nights"
+TIED = "it can't be worked out on these nights"
+UNCHANGED_WHY = (
+    "On the {n} nights this comparison would use, {thing} never changes between "
+    "nights up to 15 days apart, so there's nothing to compare."
+)
+TIED_WHY = (
+    "On the {n} nights this comparison would use, some of its factors always change "
+    "together, so it can't be worked out."
+)
 # Look-alikes (bars.partners) aren't taken into account for each other, so right under
 # the headline the box says its result can't be split between them. How each factor
 # starts that line, and how a bar reads as the other one: the verb, then the bar going
@@ -554,7 +567,8 @@ def split(measure, term, estimate, side):
 
 
 def not_enough(factor, bar):
-    """Why a row has no result: too few nights, too few yes nights, or both."""
+    """Why a row has no result: too few nights, too few yes nights, or both; with
+    enough, a factor that never changes or factors that change together."""
     why = []
     if bar["nights"] < MIN_NIGHTS:
         why.append(
@@ -569,6 +583,9 @@ def not_enough(factor, bar):
             f"{MIN_PAIRED_YES} {factor.count} that this comparison needs. Every one "
             f"has to be paired with {factor.without} no more than 15 days away."
         )
+    if not why:
+        reason = TIED_WHY if bar.get("tied") else UNCHANGED_WHY
+        why.append(reason.format(n=bar["nights"], thing="this factor"))
     return " ".join(why)
 
 
@@ -821,11 +838,15 @@ def top_value(outcome, x):
 
 
 def missing_note(term, bar):
-    """A row without enough data, as the list's footnote names it."""
-    need, have = MIN_NIGHTS, bar["nights"]
-    if have >= MIN_NIGHTS:
+    """A row without a result, as the list's footnote names it."""
+    name = SHORT[term][0]
+    if bar["nights"] < MIN_NIGHTS:
+        need, have = MIN_NIGHTS, bar["nights"]
+    elif bar.get("paired_yes", MIN_PAIRED_YES) < MIN_PAIRED_YES:
         need, have = MIN_PAIRED_YES, bar["paired_yes"]
-    return f"{SHORT[term][0]}: not enough data ({have} of the {need} nights it needs)."
+    else:
+        return f"{name}: no result ({TIED if bar.get('tied') else UNCHANGED})."
+    return f"{name}: not enough data ({have} of the {need} nights it needs)."
 
 
 # ---------- The upload window (claude/upload-box.md, okayed Dec 4) ----------

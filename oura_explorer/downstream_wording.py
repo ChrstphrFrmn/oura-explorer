@@ -17,6 +17,8 @@ from oura_explorer.wording import (
     OVERLAP_FACTORS,
     OVERLAP_MEASURES,
     OVERLAP_NOTE,
+    TIED_WHY,
+    UNCHANGED_WHY,
     Box,
     ChartWords,
     ranged,
@@ -231,6 +233,8 @@ ROWS = {
     ),
 }
 RANK = {"Strong evidence": 0, "Some evidence": 1, "No clear link": 2}
+# The list's value for a row with enough nights but no result (downstream.fit_row).
+CANT_WORK_OUT = "can't be worked out on these nights"
 
 
 def every(outcome):
@@ -296,7 +300,9 @@ def meaning(label, tested):
 
 
 def not_enough(outcome, row, found):
-    """Why a row has no result: too few nights, too few nights followed by a nap, or both."""
+    """Why a row has no result: too few nights, too few nights followed by a nap, or
+    both; with enough, a sleep measure that never changes or factors that change
+    together."""
     why = []
     if found["nights"] < MIN_NIGHTS:
         why.append(
@@ -312,6 +318,10 @@ def not_enough(outcome, row, found):
             f"{MIN_PAIRED_YES} nights {row.count} that this comparison needs. Every one "
             f"has to be paired with a night not {row.count}, no more than 15 days away."
         )
+    if not why:
+        reason = TIED_WHY if found.get("tied") else UNCHANGED_WHY
+        thing = f"your {MEASURES[outcome].name}"
+        why.append(reason.format(n=found["nights"], thing=thing))
     return " ".join(why)
 
 
@@ -435,14 +445,17 @@ def list_rows(rows):
         for column, r in tested
     ]
     for column, r in rest:
-        need, have = MIN_NIGHTS, r["nights"]
-        if have >= MIN_NIGHTS:
-            need, have = MIN_PAIRED_YES, r["paired_yes"]
+        if r["nights"] < MIN_NIGHTS:
+            value = f"{r['nights']} of the {MIN_NIGHTS} nights it needs"
+        elif r.get("paired_yes", MIN_PAIRED_YES) < MIN_PAIRED_YES:
+            value = f"{r['paired_yes']} of the {MIN_PAIRED_YES} nights it needs"
+        else:
+            value = CANT_WORK_OUT
         listed.append(
             {
                 "id": column,
                 "name": ROWS[column].short,
-                "value": f"{have} of the {need} nights it needs",
+                "value": value,
                 "label": "Not enough data",
             }
         )

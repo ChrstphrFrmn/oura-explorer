@@ -84,6 +84,28 @@ def test_rem_evening_nap_says_why_there_is_no_result(demo):
     )
 
 
+def test_a_row_with_enough_nights_but_no_result_says_why():
+    """A sleep measure that never changes on the row's nights, and factors that always
+    change together: the list's value and box 3 say so."""
+    rows = {
+        "stress_share": {"nights": 204, "lost": [], "tied": True},
+        "steps_ph": {"nights": 204, "lost": []},
+    }
+    listed, _ = list_rows(rows)
+    assert [row["value"] for row in listed] == [
+        "can't be worked out on these nights"
+    ] * 2
+    assert box("rem_min", "steps_ph", rows["steps_ph"], 0, "8:05 PM", 142).why == (
+        "On the 204 nights this comparison would use, your REM never changes between "
+        "nights up to 15 days apart, so there's nothing to compare."
+    )
+    tied = box("rem_min", "stress_share", rows["stress_share"], 0, "8:05 PM", 142)
+    assert tied.why == (
+        "On the 204 nights this comparison would use, some of its factors always "
+        "change together, so it can't be worked out."
+    )
+
+
 def test_hrv_list_matches_the_board(demo):
     """The list: most sure first, sizes in words, then the row without enough data."""
     _, nightly = demo

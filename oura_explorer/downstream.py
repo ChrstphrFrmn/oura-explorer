@@ -9,6 +9,7 @@ matched on other next-day things, or on the night's other sleep measures.
 
 from typing import NamedTuple
 
+import numpy as np
 import pandas as pd
 
 from oura_explorer.bars import (
@@ -103,7 +104,10 @@ def row_nights(nightly, outcome, column, matched):
 def fit_row(nightly, outcome, column, matched):
     """One row: the nights behind it and, if there are enough, its estimate.
 
-    A yes/no row also counts its nights followed by a yes.
+    A yes/no row also counts its nights followed by a yes. With enough nights, a row
+    whose sleep measure doesn't change between the nights compared gets no estimate,
+    and one whose columns change together so that nothing can be told apart is marked
+    tied.
     """
     row = ROWS[column]
     nights, lost = row_nights(nightly, outcome, column, matched)
@@ -120,8 +124,13 @@ def fit_row(nightly, outcome, column, matched):
     if enough:
         X = nights.drop(columns="next").to_numpy(float)
         y = nights["next"].to_numpy(float) * row.shown
-        slopes, errors = fit_window(y, X, days)
-        result["estimate"] = estimate(slopes[0], errors[0])
+        try:
+            slopes, errors = fit_window(y, X, days)
+        except np.linalg.LinAlgError:
+            result["tied"] = True
+        else:
+            if not np.isnan(slopes[0]):
+                result["estimate"] = estimate(slopes[0], errors[0])
     return result
 
 
