@@ -18,8 +18,6 @@ SELECT
     t.dev,
     t.earlier,
     t.later,
-    t.early_group,
-    t.late_group,
     t.day_stop,
     t.day_ok,
     t.last_sleep_h,

@@ -39,7 +39,7 @@ def demo():
 def box_for(demo, outcome, term):
     """Box 3 for one sleep measure and row, on all of the demo export's nights."""
     con, nightly = demo
-    bars = linked_bars(nightly, outcome)["bars"]
+    bars = linked_bars(nightly, outcome)
     tested = sum(len(found.get("terms", {})) for found in bars.values())
     breakdown = bedtime_breakdown(nightly, outcome)
     normal = clock(summary.normal_bedtime(con, nightly.index.max()))

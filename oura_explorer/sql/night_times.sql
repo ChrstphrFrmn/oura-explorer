@@ -1,8 +1,7 @@
 -- Clock times and background for each night.
 --   bed_h, wake_h: bedtime and final wake-up, in hours after noon on the person's clock.
 --   normal_bed_h: the average bedtime over the 60 days before (5 nights needed).
---   dev: tonight's bedtime minus normal, split into an earlier and a later side,
---     and into groups: more than an hour earlier or later.
+--   dev: tonight's bedtime minus normal, split into an earlier and a later side.
 --   day_stop: 3 hours before the normal bedtime, on the evening the night starts.
 --     The day's factors are counted up to it, so tonight's bedtime can't move them.
 --   day_ok: the person was up by the day stop and still awake at it.
@@ -63,8 +62,6 @@ SELECT
     dev,
     CASE WHEN dev IS NOT NULL THEN greatest(-dev, 0) END AS earlier,
     CASE WHEN dev IS NOT NULL THEN greatest(dev, 0) END AS later,
-    CAST(dev < -1 AS DOUBLE) AS early_group,
-    CAST(dev > 1 AS DOUBLE) AS late_group,
     day_stop,
     coalesce(woke_at < day_stop AND day_stop <= start_at, false) AS day_ok,
     last_sleep_h,

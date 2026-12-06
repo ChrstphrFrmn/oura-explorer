@@ -134,7 +134,7 @@ class Export:
         bedtime breakdown."""
         nightly, corr = self.nights_in(days), self.matching(days)
         return (
-            linked_bars(nightly, outcome, corr=corr)["bars"],
+            linked_bars(nightly, outcome, corr=corr),
             bedtime_breakdown(nightly, outcome, corr=corr),
         )
 
