@@ -2,6 +2,7 @@
 
 import math
 from pathlib import Path
+from statistics import NormalDist
 
 import numpy as np
 import pandas as pd
@@ -9,11 +10,13 @@ import pytest
 
 from oura_explorer.bars import (
     BARS,
-    Z,
+    Design,
+    Null,
     bar_nights,
     bedtime_breakdown,
     benjamini_hochberg,
     day_numbers,
+    estimate,
     every_way,
     fit_window,
     held,
@@ -21,6 +24,7 @@ from oura_explorer.bars import (
     in_a_pair,
     linked_bars,
     lookalikes,
+    near,
     nightly_frame,
     paired_within_months,
     paired_yes_nights,
@@ -31,6 +35,9 @@ from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
+# The normal curve's line for p < 0.05: a quick screen in the clock-only test, which
+# fits 200 made-up sleep measures (the site's own odds take 10,000 fits for each).
+SCREEN = NormalDist().inv_cdf(0.975)
 # REM on the demo export, minutes of REM per unit of each term and its label, as found
 # before the site was built: with the workouts bar, which comes first in the day, and
 # without it, as for an export with no watch.
@@ -274,15 +281,24 @@ def test_no_time_limit_is_one_regression_without_time_control():
 
 
 def test_every_way_marks_labels_that_change(demo):
-    """REM's later side is strong every way; workouts only with no time limit."""
+    """REM's later side is strong within 7, 15 and 30 days and some evidence the other
+    two ways; workouts show a link only with no time limit. Weekend nights are the same
+    every way."""
     ways = every_way(demo, "rem_min")
     later = ways["later"]
-    assert later["steady"]
-    assert {found["label"] for found in later["ways"].values()} == {"Strong evidence"}
+    assert not later["steady"]
+    assert {way: found["label"] for way, found in later["ways"].items()} == {
+        "15 days": "Strong evidence",
+        "7 days": "Strong evidence",
+        "30 days": "Strong evidence",
+        "no time limit": "Some evidence",
+        "same month": "Some evidence",
+    }
     workouts = ways["hard_min"]
     assert not workouts["steady"]
     assert workouts["ways"]["15 days"]["label"] == "No clear link"
-    assert workouts["ways"]["no time limit"]["label"] == "Strong evidence"
+    assert workouts["ways"]["no time limit"]["label"] == "Some evidence"
+    assert ways["weekend"]["steady"]
 
 
 # Each night's awake heart-rate readings in the 2 hours before bed, on the person's
@@ -320,7 +336,7 @@ def flagged(frame, columns, draws=200):
     for _ in range(draws):
         sleep = -24 * bedtime + rng.normal(0, 60, len(nights))
         slopes, errors = fit_window(sleep, X, days)
-        hits += abs(slopes[0] / errors[0]) > Z
+        hits += abs(slopes[0] / errors[0]) > SCREEN
     return hits / draws
 
 
@@ -350,3 +366,129 @@ def test_bar_nights_are_the_nights_a_bar_uses():
     nights, lost = bar_nights(nightly, "rem_min", "napped", corr)
     assert len(nights) == found["nights"] == 240 and found["yes"] == 32
     assert int(nights["napped"].sum()) == 32 and len(lost) == len(found["lost"])
+
+
+# How sure a row is: odds from made-up outcomes with no link (bars.Null).
+
+
+def regularity_design(demo, nights=60):
+    """The bedtime regularity row's columns on its first 60 nights in a row: the row
+    whose factor is most alike from one day to the next, where the normal curve was
+    furthest off."""
+    corr = lookalikes(demo)
+    found, _ = bar_nights(demo.assign(made_up=0.0), "made_up", "spread_min", corr)
+    found = found.iloc[:nights]
+    found = found[in_a_pair(found.index)]
+    columns = [found[["spread_min"]] / 30, found[held_columns("spread_min", corr)]]
+    days = day_numbers(found.index)
+    return Design(pd.concat(columns, axis=1).to_numpy(float), near(days), days)
+
+
+def like_the_day_before(rng, days, outcomes, r):
+    """Made-up noise where each calendar day is like the day before (correlation r)."""
+    noise = np.empty((days[-1] - days[0] + 1, outcomes))
+    noise[0] = rng.normal(size=outcomes)
+    for day in range(1, len(noise)):
+        noise[day] = r * noise[day - 1] + math.sqrt(1 - r * r) * rng.normal(
+            size=outcomes
+        )
+    return noise[days - days[0]]
+
+
+@pytest.fixture(scope="module")
+def noise_results(demo):
+    """Bedtime regularity on 300 made-up sleep measures with no link, of two kinds: plain
+    noise, and noise as alike from one day to the next as 0.5. Each result's odds come
+    from 999 made-up outcomes (the site uses 10,000), to keep the test quick."""
+    design = regularity_design(demo)
+    rng = np.random.default_rng(395)
+    kinds = {
+        "plain": rng.normal(size=(len(design.days), 300)),
+        "alike": like_the_day_before(rng, design.days, 300, 0.5),
+    }
+    return {
+        kind: [design.estimate(0, y, f"noise {i}", runs=999) for i, y in enumerate(Y.T)]
+        for kind, Y in kinds.items()
+    }
+
+
+def called_a_link(results):
+    """How often, per 100, a made-up sleep measure was called a link: with the made-up
+    odds, and with the normal curve the site used before."""
+    new = np.mean([found["p"] < 0.05 for found in results])
+    old = np.mean([abs(found["effect"] / found["se"]) > SCREEN for found in results])
+    return 100 * new, 100 * old
+
+
+def test_noise_is_called_a_link_about_5_times_in_100(noise_results):
+    """On these 60 nights the normal curve called plain noise a link about 21 times in
+    100. The made-up odds call it one about 5 times in 100, as they promise."""
+    new, old = called_a_link(noise_results["plain"])
+    assert 2.5 < new < 8 and old > 10
+
+
+def test_noise_alike_from_day_to_day_still_gets_about_5_in_100(noise_results):
+    """Noise as alike from one day to the next as 0.5, on the row whose factor is too:
+    the normal curve called it a link about 32 times in 100. The made-up outcomes copy
+    how alike the nights are, so it still gets about 5."""
+    new, old = called_a_link(noise_results["alike"])
+    assert 2.5 < new < 8 and old > 10
+
+
+def test_the_range_leaves_out_zero_exactly_when_p_is_under_005(noise_results):
+    """The 95% range and p come from the same made-up results, so they always agree."""
+    results = noise_results["plain"] + noise_results["alike"]
+    assert all((r["low"] > 0 or r["high"] < 0) == (r["p"] < 0.05) for r in results)
+
+
+def test_p_and_the_range_count_the_made_up_results():
+    """Twenty made-up results: 0.1 to 1.9 standard errors, and one of 3.0.
+
+    A result 2.5 standard errors from zero is beaten by one of them: p is (1 + 1) / 21,
+    and the range, 3.0 standard errors each way (what p < 0.05 has to beat), includes
+    zero. At 3.5 standard errors none beats it: p is 1 / 21, under 0.05, and the range
+    leaves out zero."""
+    made_up = np.append(np.arange(1, 20) / 10, 3.0)
+    some = estimate(5.0, 2.0, made_up)
+    assert some["p"] == pytest.approx(2 / 21)
+    assert (some["low"], some["high"]) == pytest.approx((-1.0, 11.0))
+    clear = estimate(7.0, 2.0, made_up)
+    assert clear["p"] == pytest.approx(1 / 21) and clear["low"] == pytest.approx(1.0)
+
+
+def test_made_up_outcomes_come_from_the_fit_without_the_tested_column(demo):
+    """A night's leftover is the average of its pairs' residuals (the night minus the
+    other night) in the fit without the tested column, worked out here from the pairs
+    themselves. A link to the tested column stays in the leftovers, to be scrambled."""
+    design = regularity_design(demo)
+    rng = np.random.default_rng(12)
+    y = 4 * design.X[:, 0] + rng.normal(size=len(design.days))
+    earlier, later = pairs(design.days)
+    X0 = design.X[:, 1:]
+    changes, dy = X0[later] - X0[earlier], y[later] - y[earlier]
+    residuals = dy - changes @ np.linalg.lstsq(changes, dy, rcond=None)[0]
+    own = np.zeros(len(y))
+    np.add.at(own, later, residuals)
+    np.add.at(own, earlier, -residuals)
+    count = np.bincount(np.concatenate([earlier, later]))
+    assert Null(design, 0).leftovers(y) == pytest.approx(own / count)
+
+
+def test_the_same_nights_always_get_the_same_odds(demo):
+    """Each result's made-up outcomes are drawn from a seed made from its name, so the
+    same export gives the same p and range every time, in any order."""
+    first = linked_bars(demo, "rem_min")
+    again = linked_bars(demo.iloc[::-1].sort_index(), "rem_min")
+    assert rem_terms(first) == rem_terms(again)
+
+
+def test_the_odds_leave_best_guesses_and_standard_errors_alone(demo):
+    """REM's later-than-normal row and its daytime-nap row the next day: the same best
+    guesses and standard errors as before the odds came from made-up outcomes."""
+    later = linked_bars(demo, "rem_min")["bedtime"]["terms"]["later"]
+    assert later["effect"] == pytest.approx(-5.235861836252683, rel=1e-9)
+    assert later["se"] == pytest.approx(1.1478867288034744, rel=1e-9)
+    nap = downstream(demo, "rem_min")["napped"]["estimate"]
+    assert nap["effect"] == pytest.approx(-6.175097962356302, rel=1e-9)
+    assert nap["se"] == pytest.approx(2.1384097499652843, rel=1e-9)
+    assert later["p"] == pytest.approx(0.0011, abs=0.0003)
