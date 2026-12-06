@@ -76,9 +76,11 @@ def current_export():
 
 
 def normal_bedtime(export, days):
-    """The normal bedtime as of a date range's last night, as a clock time."""
+    """The normal bedtime as of a date range's last night, as a clock time, or None
+    when no night has one yet (then no row names it)."""
     last = export.nights_in(days).index.max()
-    return clock(summary.normal_bedtime(export.con, last))
+    normal = summary.normal_bedtime(export.con, last)
+    return None if normal is None else clock(normal)
 
 
 def top_card(export):
