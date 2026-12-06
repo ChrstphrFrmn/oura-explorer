@@ -17,13 +17,14 @@ from oura_explorer.bars import (
     MATCHED_AS,
     MIN_NIGHTS,
     MIN_PAIRED_YES,
+    Design,
     benjamini_hochberg,
     day_numbers,
     estimate,
-    fit_window,
     in_a_pair,
     label,
     lookalikes,
+    near,
     paired_yes_nights,
 )
 
@@ -126,7 +127,7 @@ def fit_row(nightly, outcome, column, matched):
         X = nights.drop(columns="next").to_numpy(float)
         y = nights["next"].to_numpy(float) * row.shown
         try:
-            slopes, errors = fit_window(y, X, days)
+            slopes, errors = Design(X, near(days), days).fit(y)
         except np.linalg.LinAlgError:
             result["tied"] = True
         else:
