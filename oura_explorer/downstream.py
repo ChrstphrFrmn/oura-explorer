@@ -28,50 +28,44 @@ from oura_explorer.bars import (
 )
 
 # How much more of each sleep measure a Downstream row is "per": a round number close
-# to how much it usually changes from one night to the next.
+# to how much it usually changes from one night to the next, such as 15 more minutes of
+# REM or 10 ms higher HRV.
 SLEEP_UNITS = {
-    "rem_min": (15.0, "per 15 more minutes of REM"),
-    "asleep_min": (60.0, "per hour more asleep"),
-    "deep_min": (15.0, "per 15 more minutes of deep sleep"),
-    "average_hrv": (10.0, "per 10 ms higher HRV"),
-    "lowest_heart_rate": (3.0, "per 3 bpm higher lowest heart rate"),
-    "average_heart_rate": (4.0, "per 4 bpm higher average heart rate"),
-    "latency_min": (5.0, "per 5 more minutes to fall asleep"),
-    "wake_h": (1.0, "per hour later wake-up"),
-    "sleep_score": (10.0, "per 10 points higher sleep score"),
-    "efficiency": (3.0, "per 3 points higher efficiency"),
+    "rem_min": 15.0,
+    "asleep_min": 60.0,
+    "deep_min": 15.0,
+    "average_hrv": 10.0,
+    "lowest_heart_rate": 3.0,
+    "average_heart_rate": 4.0,
+    "latency_min": 5.0,
+    "wake_h": 1.0,
+    "sleep_score": 10.0,
+    "efficiency": 3.0,
 }
-
-
 # A row's own value that night is among what it's matched on through this column, when
 # it isn't the row's own column: the bedtime row's, through the bedtime bar's later side.
 OWN_COLUMN = {"dev": "later"}
 
 
 class Row(NamedTuple):
-    """A next-day thing: its label, how to show it in its unit, and whether it's yes/no."""
+    """A next-day thing: what its value is multiplied by to show it in its own unit, such
+    as points of the readings, and whether it's yes/no."""
 
-    label: str
     shown: float
-    unit: str
     yes_no: bool
 
 
 ROWS = {
-    "stress_share": Row(
-        "Daytime stress the next day", 100.0, "points of the readings", False
-    ),
-    "calm_share": Row("Calm time the next day", 100.0, "points of the readings", False),
-    "steps_ph": Row("Steps the next day", 1.0, "steps an hour", False),
-    "hard_min": Row("Workout the next day", 1.0, "hard minutes", False),
-    "napped": Row("Daytime nap the next day", 100.0, "points more likely", True),
-    "dev": Row("Bedtime the next night", 60.0, "minutes later than normal", False),
-    "bb_stress": Row(
-        "Stress before bed the next night", 100.0, "points of the readings", False
-    ),
-    "bb_hr": Row("Heart rate before bed the next night", 1.0, "bpm", False),
-    "bb_steps_k": Row("Steps before bed the next night", 1000.0, "steps", False),
-    "evening_nap": Row("Evening nap the next day", 100.0, "points more likely", True),
+    "stress_share": Row(100.0, False),  # points of the readings
+    "calm_share": Row(100.0, False),  # points of the readings
+    "steps_ph": Row(1.0, False),  # steps an hour
+    "hard_min": Row(1.0, False),  # hard minutes
+    "napped": Row(100.0, True),  # percentage points more likely
+    "dev": Row(60.0, False),  # minutes later than normal
+    "bb_stress": Row(100.0, False),  # points of the readings
+    "bb_hr": Row(1.0, False),  # bpm
+    "bb_steps_k": Row(1000.0, False),  # steps
+    "evening_nap": Row(100.0, True),  # percentage points more likely
 }
 
 
@@ -99,7 +93,7 @@ def row_nights(nightly, outcome, column, matched):
     the row is matched on and the row's next-day value (as next). A usable night with
     no other usable night within 15 days is lost.
     """
-    unit = SLEEP_UNITS[outcome][0]
+    unit = SLEEP_UNITS[outcome]
     frame = pd.concat([nightly[outcome] / unit, nightly[matched]], axis=1)
     frame = frame.assign(next=next_day(nightly, column)).dropna()
     in_pair = in_a_pair(frame.index)

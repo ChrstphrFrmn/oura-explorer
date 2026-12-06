@@ -7,7 +7,6 @@ SET temp_directory = '';
 CREATE TABLE sleep_periods (
     id VARCHAR,
     day DATE,
-    type VARCHAR,
     start_at TIMESTAMPTZ,
     end_at TIMESTAMPTZ,
     start_local TIMESTAMP,
@@ -17,7 +16,6 @@ CREATE TABLE sleep_periods (
     rem_min DOUBLE,
     deep_min DOUBLE,
     latency_min DOUBLE,
-    efficiency DOUBLE,
     average_hrv DOUBLE,
     average_heart_rate DOUBLE,
     lowest_heart_rate DOUBLE

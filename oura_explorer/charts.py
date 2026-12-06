@@ -435,7 +435,7 @@ def next_day_chart(nights, outcome, column, estimate, words, height=BOX_HEIGHT):
     SLEEP_UNITS and the next day's value as next. estimate is the row's best guess,
     per step, in the row's shown unit.
     """
-    step = SLEEP_UNITS[outcome][0]
+    step = SLEEP_UNITS[outcome]
     scale_x, scale_y = SHOWN.get(outcome, 1.0), SHOWN.get(column, 1.0)
     frame = pd.DataFrame(
         {"x": nights[outcome] * step * scale_x, "y": nights["next"] * scale_y}

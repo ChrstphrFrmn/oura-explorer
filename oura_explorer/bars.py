@@ -28,7 +28,8 @@ Z = NormalDist().inv_cdf(0.975)
 
 
 class Bar(NamedTuple):
-    """A bar's label, its unit and what one unit means, its stage, and its columns.
+    """A bar's unit (how much of its factor box 3 talks about), its stage, whether it's
+    yes/no, and its columns.
 
     Stages, in the order things happen: 0 background, 1 workouts, 2 the rest of the
     day, 3 bedtime, 4 the last hours before bed. Workouts come before the rest of the
@@ -36,75 +37,27 @@ class Bar(NamedTuple):
     steps, and lead to a nap, so the workouts bar doesn't hold those the same.
     """
 
-    label: str
     unit: float
-    per: str
     stage: int
     yes_no: bool
     terms: tuple[str, ...]
 
 
 BARS = {
-    "last_sleep_h": Bar(
-        "Previous night's sleep",
-        1.0,
-        "per hour more sleep",
-        0,
-        False,
-        ("last_sleep_h",),
-    ),
-    "weekend": Bar(
-        "Weekday or weekend", 1.0, "weekend vs weekday", 0, True, ("weekend",)
-    ),
-    "spread_min": Bar(
-        "Bedtime regularity", 30.0, "per 30 min more spread", 0, False, ("spread_min",)
-    ),
-    "hard_min": Bar(
-        "Workouts", 15.0, "per 15 more hard minutes", 1, False, ("hard_min",)
-    ),
-    "stress_share": Bar(
-        "Daytime stress",
-        0.1,
-        "per 10 points more of the readings",
-        2,
-        False,
-        ("stress_share",),
-    ),
-    "calm_share": Bar(
-        "Calm time",
-        0.1,
-        "per 10 points more of the readings",
-        2,
-        False,
-        ("calm_share",),
-    ),
-    "steps_ph": Bar(
-        "Steps", 100.0, "per 100 more steps an hour", 2, False, ("steps_ph",)
-    ),
-    "napped": Bar("Daytime naps", 1.0, "nap day vs not", 2, True, ("napped",)),
-    "bedtime": Bar(
-        "Earlier or later than normal", 1.0, "per hour", 3, False, ("earlier", "later")
-    ),
-    "hours_awake": Bar(
-        "Hours awake", 1.0, "per hour more awake", 3, False, ("hours_awake",)
-    ),
-    "bb_stress": Bar(
-        "Stress before bed",
-        0.25,
-        "per 25 points more of the readings",
-        4,
-        False,
-        ("bb_stress",),
-    ),
-    "bb_hr": Bar(
-        "Heart rate before bed", 5.0, "per 5 bpm higher", 4, False, ("bb_hr",)
-    ),
-    "bb_steps_k": Bar(
-        "Steps before bed", 0.5, "per 500 steps", 4, False, ("bb_steps_k",)
-    ),
-    "evening_nap": Bar(
-        "Evening nap", 1.0, "evening nap vs not", 4, True, ("evening_nap",)
-    ),
+    "last_sleep_h": Bar(1.0, 0, False, ("last_sleep_h",)),  # an hour more sleep
+    "weekend": Bar(1.0, 0, True, ("weekend",)),
+    "spread_min": Bar(30.0, 0, False, ("spread_min",)),  # 30 minutes more spread
+    "hard_min": Bar(15.0, 1, False, ("hard_min",)),  # 15 more hard minutes
+    "stress_share": Bar(0.1, 2, False, ("stress_share",)),  # 10 points more
+    "calm_share": Bar(0.1, 2, False, ("calm_share",)),  # 10 points more
+    "steps_ph": Bar(100.0, 2, False, ("steps_ph",)),  # 100 more steps an hour
+    "napped": Bar(1.0, 2, True, ("napped",)),
+    "bedtime": Bar(1.0, 3, False, ("earlier", "later")),  # an hour
+    "hours_awake": Bar(1.0, 3, False, ("hours_awake",)),  # an hour more awake
+    "bb_stress": Bar(0.25, 4, False, ("bb_stress",)),  # 25 points more
+    "bb_hr": Bar(5.0, 4, False, ("bb_hr",)),  # 5 bpm higher
+    "bb_steps_k": Bar(0.5, 4, False, ("bb_steps_k",)),  # 500 steps more
+    "evening_nap": Bar(1.0, 4, True, ("evening_nap",)),
 }
 # The bedtime bar has two sides. Look-alikes are judged on the signed distance from
 # normal, and a later bar that holds it the same is matched on both sides and on the
@@ -454,7 +407,6 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     rest, rest_se = way.fit(y, np.column_stack([X, asleep / 60]), place)
     return {
         "nights": len(nights),
-        "per_hour_asleep": estimate(rest[-1], rest_se[-1]),
         "sides": {
             side: {
                 "total": estimate(total[k], total_se[k]),
