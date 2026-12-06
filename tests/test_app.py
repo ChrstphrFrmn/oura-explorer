@@ -134,7 +134,8 @@ def test_the_header_shows_a_logo_when_there_is_one(tmp_path, monkeypatch):
     assert page.brand_name() == "<b>Oura Explorer</b>"
     (tmp_path / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     assert page.brand_name() == (
-        '<img class="logo" src="data:image/png;base64,iVBORw0KGgo=" alt="Oura Explorer">'
+        '<img class="logo" src="data:image/png;base64,iVBORw0KGgo=" '
+        'alt="Oura Explorer">'
     )
 
 

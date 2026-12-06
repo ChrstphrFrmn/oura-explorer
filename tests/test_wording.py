@@ -72,13 +72,14 @@ def test_rem_later_box(demo):
         "14 factors tested."
     )
     assert words.range == (
-        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 nights)."
+        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 "
+        "nights)."
     )
     assert words.split == (
         "Going to bed an hour later is also associated with roughly 20 minutes less "
         "sleep. A night that much shorter has roughly 4.1 minutes less REM anyway. The "
-        "remaining 1.1 minutes could be the late bedtime itself, or nothing (its 95% CI "
-        "includes zero)."
+        "remaining 1.1 minutes could be the late bedtime itself, or nothing (its 95% "
+        "CI includes zero)."
     )
     assert words.compared.endswith(
         "8 factors that come before bedtime, to keep them from explaining the "
@@ -184,8 +185,8 @@ def test_the_evening_nap_line_matches_how_naps_are_counted():
     over before bed."""
     assert FACTORS["evening_nap"].line == (
         "A nap counts here if it lasted at least 10 minutes, its midpoint fell in the "
-        "last 3 hours before your normal bedtime or later, and it ended before you went "
-        "to bed."
+        "last 3 hours before your normal bedtime or later, and it ended before you "
+        "went to bed."
     )
 
 

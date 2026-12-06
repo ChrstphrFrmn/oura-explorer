@@ -32,7 +32,7 @@ def box_for(demo, outcome, column):
 
 
 def test_hrv_calm_time_box(demo):
-    """The approved board's box, word for word: a link, with the stress-and-calm note."""
+    """The okayed board's box, word for word: a link, with the stress-and-calm note."""
     words, found = box_for(demo, "average_hrv", "calm_share")
     assert words.sentence == (
         "Every 10 ms increase in your HRV is associated with calm time roughly 1.5 "
@@ -79,8 +79,8 @@ def test_rem_evening_nap_says_why_there_is_no_result(demo):
     assert words.sentence == "Not enough data yet."
     assert words.why == (
         "You have 8 of the 20 nights followed by an evening nap that this comparison "
-        "needs. Every one has to be paired with a night not followed by an evening nap, "
-        "no more than 15 days away."
+        "needs. Every one has to be paired with a night not followed by an evening "
+        "nap, no more than 15 days away."
     )
 
 
@@ -126,8 +126,8 @@ def test_with_no_row_result_box_3_says_why():
     too few naps: the list says why, row by row."""
     short = {"stress_share": {"nights": 45}, "napped": {"nights": 50, "paired_yes": 4}}
     assert list_rows(short)[1] == (
-        "Not enough data yet for any row on this list. Every row needs 60 nights, and in "
-        "this date range they have 45 to 50."
+        "Not enough data yet for any row on this list. Every row needs 60 nights, and "
+        "in this date range they have 45 to 50."
     )
     naps = short | {"napped": {"nights": 70, "paired_yes": 4}}
     assert list_rows(naps)[1] == (

@@ -1,4 +1,4 @@
-"""Tests for the top card's numbers, each from one database query, on the demo export."""
+"""Tests for the top card's numbers, each one database query, on the demo export."""
 
 from datetime import date
 from pathlib import Path

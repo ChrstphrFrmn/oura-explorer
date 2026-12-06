@@ -42,14 +42,14 @@ SLEEP_UNITS = {
     "sleep_score": 10.0,
     "efficiency": 3.0,
 }
-# A row's own value that night is among what it's matched on through this column, when
-# it isn't the row's own column: the bedtime row's, through the bedtime bar's later side.
+# Where a row's own value that night sits among what it's matched on, when it isn't the
+# row's own column: the bedtime row's is in the bedtime bar's later side.
 OWN_COLUMN = {"dev": "later"}
 
 
 class Row(NamedTuple):
-    """A next-day thing: what its value is multiplied by to show it in its own unit, such
-    as points of the readings, and whether it's yes/no."""
+    """A next-day thing: what its value is multiplied by to show it in its own unit
+    (such as points of the readings), and whether it's yes/no."""
 
     shown: float
     yes_no: bool

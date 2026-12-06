@@ -23,7 +23,7 @@ def usual_range(con, measure):
 
 
 def weekly(con, measure):
-    """The measure's weekly averages, as a data frame of weeks (dated by their Sunday)."""
+    """The measure's weekly averages, as a data frame of weeks dated by their Sunday."""
     return con.cursor().execute(sql("weekly"), {"measure": measure}).df()
 
 
@@ -34,7 +34,7 @@ def monthly(con, measure):
 
 
 def by_weekday(con, measure):
-    """The measure's average for each night of the week, and whether they clearly differ.
+    """The average for each night of the week, and whether the nights clearly differ.
 
     A night is named by the day it starts on, as the weekend row names it. The test,
     decided before it was run: the measure on six night-of-the-week indicators (Monday

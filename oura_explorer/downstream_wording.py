@@ -85,8 +85,8 @@ ROWS = {
     "stress_share": NextDay(
         "Daytime stress the next day",
         "Daytime stress",
-        "The percentage of ring readings showing high stress the next day, from wake-up "
-        "until 3 hours before your normal bedtime.",
+        "The percentage of ring readings showing high stress the next day, from "
+        "wake-up until 3 hours before your normal bedtime.",
         "level",
         "points",
         "higher",
@@ -100,8 +100,8 @@ ROWS = {
     "calm_share": NextDay(
         "Calm time the next day",
         "Calm time",
-        "The percentage of ring readings showing calm the next day, from wake-up until 3 "
-        "hours before your normal bedtime.",
+        "The percentage of ring readings showing calm the next day, from wake-up "
+        "until 3 hours before your normal bedtime.",
         "level",
         "points",
         "higher",
@@ -279,7 +279,10 @@ def both_ways(row, low, high):
 def result(row, number, way):
     """The finding's second half, after 'is associated with'."""
     if row.kind == "chance":
-        return f"a roughly {number} percentage point {way} chance of taking {row.nap} {row.when}"
+        return (
+            f"a roughly {number} percentage point {way} chance of taking {row.nap} "
+            f"{row.when}"
+        )
     if row.kind == "count":
         return f"roughly {number} {way} {row.unit}{row.tail} {row.when}"
     if row.kind == "bedtime":
@@ -312,15 +315,16 @@ def not_enough(outcome, row, found):
         why.append(
             f"You have {found['nights']} of the {MIN_NIGHTS} nights needed for this "
             f"comparison. A night counts when it has data for your "
-            f"{MEASURES[outcome].name}, for {row.data or row.thing} and for the factors "
-            "the comparison takes into account. It also needs another night like that "
-            "within 15 days."
+            f"{MEASURES[outcome].name}, for {row.data or row.thing} and for the "
+            "factors the comparison takes into account. It also needs another night "
+            "like that within 15 days."
         )
     if row.kind == "chance" and found["paired_yes"] < MIN_PAIRED_YES:
         why.append(
             f"You {'also ' if why else ''}have {found['paired_yes']} of the "
-            f"{MIN_PAIRED_YES} nights {row.count} that this comparison needs. Every one "
-            f"has to be paired with a night not {row.count}, no more than 15 days away."
+            f"{MIN_PAIRED_YES} nights {row.count} that this comparison needs. Every "
+            f"one has to be paired with a night not {row.count}, no more than 15 days "
+            "away."
         )
     if not why:
         reason = TIED_WHY if found.get("tied") else UNCHANGED_WHY

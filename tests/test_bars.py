@@ -1,4 +1,4 @@
-"""Tests for the bars: the 15-day comparison, the yes/no rule, the labels, the demo export."""
+"""Tests for the bars: the 15-day comparison, the yes/no rule, labels and the demo."""
 
 import math
 from pathlib import Path
@@ -80,7 +80,7 @@ def demo(demo_con):
 
 
 def test_the_worked_example():
-    """Four made-up nights: three pairs, none for Jul 20, and -0.3 min of REM a point."""
+    """Four made-up nights: three pairs, Jul 20 left out, -0.3 min of REM a point."""
     nights = pd.DatetimeIndex(["2026-06-28", "2026-06-30", "2026-07-02", "2026-07-20"])
     earlier, later = pairs(day_numbers(nights))
     assert list(zip(earlier, later)) == [(0, 1), (0, 2), (1, 2)]
@@ -142,7 +142,7 @@ def check_terms(terms, expected):
 
 
 def test_workouts_come_before_the_rest_of_the_day(demo):
-    """The workouts bar holds only the background; the rest of the day holds workouts."""
+    """Workouts hold only the background; the rest of the day's bars hold workouts."""
     corr = lookalikes(demo)
     assert held("hard_min", corr) == ["last_sleep_h", "weekend", "spread_min"]
     for bar in ("stress_share", "calm_share", "steps_ph", "napped", "bedtime"):
@@ -274,7 +274,7 @@ def test_no_time_limit_is_one_regression_without_time_control():
 
 
 def test_every_way_marks_labels_that_change(demo):
-    """REM's later side is strong every way; workouts is only strong with no time limit."""
+    """REM's later side is strong every way; workouts only with no time limit."""
     ways = every_way(demo, "rem_min")
     later = ways["later"]
     assert later["steady"]
@@ -289,7 +289,9 @@ def test_every_way_marks_labels_that_change(demo):
 # clock, averaged as hours after noon (like bed_h).
 CLOCK_BEFORE_BED = """
     WITH readings AS (
-        SELECT n.night, h.taken_at + (n.start_local - CAST(n.start_at AS TIMESTAMP)) AS seen
+        SELECT
+            n.night,
+            h.taken_at + (n.start_local - CAST(n.start_at AS TIMESTAMP)) AS seen
         FROM nights AS n
         JOIN heart_rate AS h
             ON h.source = 'awake'
@@ -304,7 +306,7 @@ CLOCK_BEFORE_BED = """
 
 
 def flagged(frame, columns, draws=200):
-    """Share of made-up sleep draws in which the before-bed heart-rate bar shows p < .05.
+    """Share of made-up sleep draws where the before-bed heart-rate bar shows p < .05.
 
     The made-up sleep only gets shorter with a later clock bedtime (24 minutes an hour),
     plus noise, so any link with before-bed heart rate is a false alarm.

@@ -20,9 +20,9 @@ from oura_explorer.wording import clock, half_up
 
 INK, MUTED, GRID = "#161B26", "#545C6B", "#E3E6EC"
 DOT, BEST_GUESS, BAND = "#3442B0", "#D85A30", "#EEF0FC"
-# The page is laid out at 1280 by 720 and zoomed to fit the window (style.css), so each
-# chart has one size, in pixels. A chart left to fit its box would measure the zoomed box
-# and draw itself too big.
+# The page is laid out at 1280 by 720 and zoomed to fit the window (style.css), so
+# each chart has one size, in pixels. A chart left to fit its box would measure the
+# zoomed box and draw itself too big.
 # The top card's chart, beside the picker.
 TREND_WIDTH, TREND_HEIGHT = 441, 143
 # Box 3's chart: short enough that the tallest box (a look-alike's bedtime row) fits the
@@ -281,7 +281,7 @@ def across(title, outcome=None):
 
 
 def scatter(frame, slope, x, y, words, height):
-    """Every night as a dot, and the best guess's slope as a line through their middle."""
+    """Every night as a dot, and the best guess as a line through their middle."""
     middle = [
         (end, frame["y"].mean() + slope * (end - frame["x"].mean()))
         for end in (frame["x"].min(), frame["x"].max())

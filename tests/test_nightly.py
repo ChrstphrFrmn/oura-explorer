@@ -85,7 +85,7 @@ def one_day(tmp_path):
 
 
 def test_the_day_is_counted_up_to_the_stop(one_day):
-    """Shares, steps per hour, naps and hard minutes for the night of Jan 7 come out as built."""
+    """Jan 7's shares, steps per hour, naps and hard minutes come out as built."""
     row = one_day.execute("""
         SELECT normal_bed_h, day_ok, stress_share, calm_share, steps_ph,
                nap_min, napped, evening_nap, hard_min
@@ -125,8 +125,8 @@ def test_demo_export_gives_the_counts_found_before_the_site():
 
 
 def test_a_wake_up_past_noon_counts_on_from_the_night_before(tmp_path):
-    """In bed at midnight twice, up at 11:55 AM and then at 12:05 PM: 23.9 and 24.1 hours
-    after the noon before bed, which average to noon, not to midnight."""
+    """In bed at midnight twice, up at 11:55 AM and then at 12:05 PM: 23.9 and 24.1
+    hours after the noon before bed, which average to noon, not to midnight."""
     sleep = [
         SLEEP_COLUMNS,
         sleep_row(1, 2, local(2, 0), local(2, 11, 55), 600),

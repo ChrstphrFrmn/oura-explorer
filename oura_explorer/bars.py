@@ -67,14 +67,14 @@ MATCHED_AS = {"bedtime": ("earlier", "later", "bed_h")}
 
 
 def nightly_frame(con):
-    """The nightly table, one row per night in date order, indexed by the night's date."""
+    """The nightly table, one row per night in date order, indexed by date."""
     query = "SELECT * FROM nightly ORDER BY night"
     frame = pd.DataFrame(con.execute(query).fetchnumpy())
     return frame.set_index(pd.DatetimeIndex(frame.pop("night")))
 
 
 def day_numbers(dates):
-    """Calendar day numbers of the nights' dates, for how many days apart two nights are."""
+    """Calendar day numbers of the nights' dates, to count the days between nights."""
     return dates.values.astype("datetime64[D]").astype(np.int64)
 
 
@@ -100,7 +100,7 @@ def in_a_pair(dates, window=WINDOW):
 
 
 def newey_west(scores, lags=LAGS):
-    """Newey-West (Bartlett) sum of the score rows' outer products, rows in date order."""
+    """Newey-West (Bartlett) sum of the outer products of score rows in date order."""
     total = scores.T @ scores
     for lag in range(1, lags + 1):
         cross = scores[lag:].T @ scores[:-lag]
@@ -109,7 +109,7 @@ def newey_west(scores, lags=LAGS):
 
 
 def fit_window(y, X, days, window=WINDOW):
-    """Compare nights at most `window` days apart: one slope per column of X, through zero.
+    """Compare nights up to `window` days apart: a slope through zero per column of X.
 
     Fits every pair's changes (later night minus earlier). With window=math.inf every
     two nights are a pair, which gives the same slopes as one regression with no time
@@ -157,7 +157,7 @@ def fit_month(y, X, months):
 
 
 def paired_yes_nights(x, days, window=WINDOW):
-    """How many yes nights can each be paired with a different no night `window` days away.
+    """How many yes nights can each get their own no night up to `window` days away.
 
     Going through the yes nights in date order and giving each the earliest free no
     night within reach pairs as many as possible.
@@ -174,7 +174,7 @@ def paired_yes_nights(x, days, window=WINDOW):
 
 
 def paired_within_months(x, months):
-    """How many yes nights can each be paired with a different no night in their month."""
+    """How many yes nights can each get their own no night in the same month."""
     table = pd.crosstab(months, x)
     return 0 if table.shape[1] < 2 else int(table.min(axis=1).sum())
 
@@ -240,7 +240,8 @@ def lookalikes_in(nightly, everything):
 
 
 def held(bar, corr):
-    """The bars a bar is matched on: earlier stages, and same-stage bars that aren't look-alikes."""
+    """The bars a bar is matched on: those from earlier stages, and those from its own
+    stage that aren't its look-alikes."""
     stage = BARS[bar].stage
     return [
         other
@@ -254,7 +255,8 @@ def held(bar, corr):
 
 
 def partners(bar, corr):
-    """A bar's look-alikes, which it isn't matched on, with how each moves with it (r)."""
+    """A bar's look-alikes, which it isn't matched on, with how each moves with it (the
+    correlation r)."""
     return {
         other: float(corr.loc[bar, other])
         for other in corr.index
@@ -379,7 +381,7 @@ def linked_bars(nightly, outcome, compare=MAIN, corr=None):
 
 
 def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
-    """Split each side of the bedtime bar into the part through time asleep and the rest.
+    """Split each side of the bedtime bar: the part through time asleep, and the rest.
 
     Going to bed later than normal usually means a shorter night, and a shorter night
     changes most sleep measures. Each side of the bar (per hour earlier, per hour later)
@@ -420,7 +422,7 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
 
 
 def every_way(nightly, outcome):
-    """Each bar's terms worked out every way, and whether the label is the same each way.
+    """Each bar's terms worked out every way, and whether each label stays the same.
 
     The page's labels come from the 15-day comparison. The Advanced view shows the
     other ways beside it and marks a term whose label isn't the same every way.

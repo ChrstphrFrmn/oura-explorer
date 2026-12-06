@@ -365,7 +365,7 @@ def box_top(words):
 
 
 def box3(export, outcome, days, term):
-    """Box 3 for an Upstream row: what it found, how sure, its nights, how it compared."""
+    """Box 3 for an Upstream row: the finding, how sure, the nights, the comparison."""
     bars, breakdown = export.upstream(outcome, days)
     bar = bars[bar_of(term)]
     tested = sum(len(found.get("terms", {})) for found in bars.values())

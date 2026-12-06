@@ -45,7 +45,9 @@ CSS = """
   text-overflow: ellipsis; font-size: 13px;
 }
 .row .said.missing { color: #545C6B; }
-.sure { flex: 0 0 146px; display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.sure {
+  flex: 0 0 146px; display: flex; align-items: center; gap: 7px; font-size: 13px;
+}
 .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .dot.empty { box-sizing: border-box; border: 1px solid #AEB4BF; }
 """
@@ -75,7 +77,8 @@ function wordCells(row) {
   if (row.color) dot.style.background = row.color;
   const sure = span("sure", "");
   sure.append(dot, span("", row.label));
-  return [span("name", row.name), span(row.color ? "said" : "said missing", row.value), sure];
+  const said = span(row.color ? "said" : "said missing", row.value);
+  return [span("name", row.name), said, sure];
 }
 
 export default function (component) {
@@ -89,7 +92,8 @@ export default function (component) {
   list.className = words ? "list words" : "list";
   const heads = span("heads", "");
   if (words) {
-    heads.append(span("name", data.heads[0]), span("said", data.heads[1]), span("sure", data.heads[2]));
+    const [name, said, sure] = data.heads;
+    heads.append(span("name", name), span("said", said), span("sure", sure));
   } else {
     const ends = span("track", "");
     ends.append(span("", data.less), span("", data.more));

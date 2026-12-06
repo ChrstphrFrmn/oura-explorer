@@ -1,4 +1,4 @@
-"""One Oura export: its database, its nightly table and the results worked out from them.
+"""One Oura export: its database, nightly table and results worked out from them.
 
 The demo export is read from its folder once and shared by every visit. An upload is
 read in memory, never written to disk, and kept only in the visit that uploaded it.
@@ -51,9 +51,9 @@ class NotAnExport(ValueError):
 
 
 def uploaded_files(uploads):
-    """The export files the site reads, by name, from uploaded files: a zip, with them at
-    its top or in a folder inside it, or the CSV files themselves. Each is a file object
-    in memory.
+    """The export files the site reads, by name, from uploaded files: a zip, with them
+    at its top or in a folder inside it, or the CSV files themselves. Each is a file
+    object in memory.
 
     Every file is picked by its name before anything is read, so no other file in an
     upload is ever opened. Still before reading, two files with the same name are
