@@ -3,10 +3,12 @@
 from datetime import date
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from oura_explorer import summary
-from oura_explorer.load import load_export
+from oura_explorer.load import load_export, sql
+from oura_explorer.wording import MEASURES
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -22,6 +24,28 @@ def test_average_night_covers_only_the_periods_the_export_spans(con):
     periods = dict(summary.average_night(con, "rem_min"))
     assert list(periods) == ["All time", "6 months", "30 days"]
     assert [round(v, 1) for v in periods.values()] == [49.7, 48.0, 44.0]
+
+
+def nights_in_a_row(count):
+    """A database with count nights in a row from Sep 1, 2026, each with every sleep
+    measure at 50."""
+    con = duckdb.connect()
+    values = ", ".join(f"50.0 AS {measure}" for measure in MEASURES)
+    con.execute(
+        f"CREATE TABLE nightly AS SELECT DATE '2026-09-01' + CAST(i AS INTEGER) AS "
+        f"night, {values} FROM range({count}) AS t(i)"
+    )
+    con.execute(sql("measures"))
+    return con
+
+
+@pytest.mark.parametrize("count, shown", [(29, False), (30, True)])
+def test_thirty_nights_in_a_row_give_a_30_day_average(count, shown):
+    """The first and last nights both count, so 30 nights in a row cover 30 days."""
+    periods = [
+        period for period, _ in summary.average_night(nights_in_a_row(count), "rem_min")
+    ]
+    assert ("30 days" in periods) == shown
 
 
 def test_usual_range_is_the_middle_half_of_the_nights(con):

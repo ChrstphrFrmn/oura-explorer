@@ -1,9 +1,10 @@
 -- The average night for one sleep measure over all the nights, and over the last year,
--- 6 months and 30 days. A period is left out when the export doesn't cover all of it.
+-- 6 months and 30 days. A period is left out when the export doesn't cover all of it:
+-- its days run from the first night's date to the last one's, both counted.
 WITH span AS (
     SELECT
         max(night) AS last_night,
-        max(night) - min(night) AS covered
+        max(night) - min(night) + 1 AS covered
     FROM nightly
 ),
 
