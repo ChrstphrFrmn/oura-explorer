@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from oura_explorer.load import load_export
+from oura_explorer.wording import clock
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 CENTRAL = timezone(timedelta(hours=-6))
@@ -119,6 +120,21 @@ def test_demo_export_matches_the_change_3_counts():
         FROM nightly
         """).fetchone()
     assert counts == (269, 248, 248, 36, 12, 250, 233, 259, 262, 200)
+
+
+def test_a_wake_up_past_noon_counts_on_from_the_night_before(tmp_path):
+    """In bed at midnight twice, up at 11:55 AM and then at 12:05 PM: 23.9 and 24.1 hours
+    after the noon before bed, which average to noon, not to midnight."""
+    sleep = [
+        SLEEP_COLUMNS,
+        sleep_row(1, 2, local(2, 0), local(2, 11, 55), 600),
+        sleep_row(2, 3, local(3, 0), local(3, 12, 5), 600),
+    ]
+    (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
+    query = "SELECT wake_h FROM nightly ORDER BY night"
+    wake = [value for (value,) in load_export(tmp_path).execute(query).fetchall()]
+    assert wake == pytest.approx([23 + 55 / 60, 24 + 5 / 60])
+    assert clock(sum(wake) / 2) == "12:00 PM"
 
 
 DAY_OF_JAN_7 = """

@@ -1,5 +1,6 @@
 -- Clock times and background for each night.
---   bed_h, wake_h: bedtime and final wake-up, in hours after noon on the person's clock.
+--   bed_h, wake_h: bedtime and final wake-up, in hours after the noon before bedtime,
+--     on the person's clock. A wake-up after the next noon goes past 24.
 --   normal_bed_h: the average bedtime over the 60 days before (5 nights needed).
 --   dev: tonight's bedtime minus normal, split into an earlier and a later side.
 --   day_stop: 3 hours before the normal bedtime, on the evening the night starts.
@@ -18,7 +19,11 @@ WITH clock AS (
         tonight.start_local - CAST(tonight.start_at AS TIMESTAMP) AS utc_offset,
         (hour(tonight.start_local) + 12) % 24 + minute(tonight.start_local) / 60
             AS bed_h,
-        (hour(tonight.end_local) + 12) % 24 + minute(tonight.end_local) / 60 AS wake_h,
+        24 * (
+            CAST(tonight.end_local AS DATE)
+            - CAST(tonight.start_local - INTERVAL 12 HOUR AS DATE)
+        )
+        + hour(tonight.end_local) - 12 + minute(tonight.end_local) / 60 AS wake_h,
         before.asleep_min / 60 AS last_sleep_h
     FROM nights AS tonight
     LEFT JOIN nights AS before ON before.night = tonight.night - 1
