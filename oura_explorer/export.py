@@ -27,6 +27,7 @@ from oura_explorer.wording import (
     NO_NIGHTS,
     NO_SLEEP_FILE,
     TOO_BIG,
+    TWICE,
     UNREADABLE,
 )
 
@@ -55,10 +56,15 @@ def uploaded_files(uploads):
     in memory.
 
     Every file is picked by its name before anything is read, so no other file in an
-    upload is ever opened. Still before reading, files that come to more than
-    MAX_UNPACKED in all are refused. A zip that can't be read gets its plain reason.
+    upload is ever opened. Still before reading, two files with the same name are
+    refused (one export at a time), and so are files that come to more than
+    MAX_UNPACKED in all. A zip that can't be read gets its plain reason.
     """
     found = [entry for upload in uploads for entry in export_entries(upload)]
+    names = [name for name, _, _ in found]
+    twice = next((name for name in names if names.count(name) > 1), None)
+    if twice:
+        raise NotAnExport(TWICE.format(name=twice))
     if sum(size for _, size, _ in found) > MAX_UNPACKED:
         raise NotAnExport(TOO_BIG)
     return {name: io.BytesIO(read_zip(read)) for name, _, read in found}

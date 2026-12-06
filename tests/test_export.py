@@ -19,6 +19,7 @@ from oura_explorer.wording import (
     NO_NIGHTS,
     NO_SLEEP_FILE,
     TOO_BIG,
+    TWICE,
     UNREADABLE,
 )
 
@@ -134,6 +135,26 @@ def test_the_size_limit_counts_every_file_before_reading_any(monkeypatch):
     monkeypatch.setattr(export_module, "MAX_UNPACKED", 10)
     with pytest.raises(NotAnExport, match=re.escape(TOO_BIG)):
         uploaded_files([Unread("sleepmodel.csv", 6), Unread("heartrate.csv", 6)])
+
+
+SMALL = {"sleepmodel.csv": b"id;day\n", "heartrate.csv": b"timestamp;bpm\n"}
+
+
+@pytest.mark.parametrize(
+    "uploads",
+    [
+        [zipped({"a/sleepmodel.csv": b"id;day\n", "b/sleepmodel.csv": b"id;day\n"})],
+        [zipped(SMALL), zipped(SMALL)],
+        [zipped(SMALL), *(Upload(name, data) for name, data in SMALL.items())],
+    ],
+    ids=["two in one zip", "two zips", "a zip and its CSV files"],
+)
+def test_two_files_with_the_same_name_are_refused(uploads):
+    """One export at a time: a second file with a name already taken is refused."""
+    with pytest.raises(
+        NotAnExport, match=re.escape(TWICE.format(name="sleepmodel.csv"))
+    ):
+        uploaded_files(uploads)
 
 
 # A sleep file that doesn't pack down to almost nothing, so a zip of it has real
