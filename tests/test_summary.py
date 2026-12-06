@@ -62,3 +62,5 @@ def test_hard_level_and_normal_bedtime(con):
     last, march = date(2026, 9, 29), date(2026, 3, 19)
     assert summary.normal_bedtime(con, last) == pytest.approx(8 + 5 / 60, abs=1 / 120)
     assert summary.normal_bedtime(con, march) == pytest.approx(7 + 41 / 60, abs=1 / 120)
+    # It needs 5 nights in the 60 days before, so Jan 5 has none yet.
+    assert summary.normal_bedtime(con, date(2026, 1, 5)) is None

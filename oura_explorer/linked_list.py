@@ -1,9 +1,9 @@
 """The list in "What's linked to it": one row per factor or next-day thing, and a click
 opens that row in box 3.
 
-A small Streamlit component: Python hands it the rows, and it hands back the row
-clicked. Upstream rows draw a bar for their size; Downstream rows say it in words, with
-how sure in a column of its own.
+A small Streamlit component: Python hands it the rows and the row to highlight, and it
+remembers the row clicked last. Upstream rows draw a bar for their size; Downstream rows
+say it in words, with how sure in a column of its own.
 """
 
 import streamlit as st
@@ -119,34 +119,37 @@ export default function (component) {
 _list = st.components.v2.component("oura_explorer.linked_list", css=CSS, js=JS)
 
 
-def _picked(data, selected, key):
-    """Draw the list with one row selected, and return the row clicked last (before any
-    click, selected)."""
-    result = _list(
-        data=data | {"selected": selected},
-        default={"row": selected},
-        key=key,
-        on_row_change=lambda: None,
-    )
-    return result.row
+def _picked(data, key):
+    """Draw the list with the picked row highlighted, and return that row's id: the row
+    clicked last if it's still in the list, else the first row.
+
+    The pick is worked out before the list is drawn, so the highlight and box 3 always
+    show the same row, even when a new date range or Hide weak links changes the rows.
+    """
+    shown = [row["id"] for row in data["rows"]]
+    clicked = (st.session_state.get(key) or {}).get("row")
+    picked = clicked if clicked in shown else shown[0]
+    _list(data=data | {"selected": picked}, key=key, on_row_change=lambda: None)
+    return picked
 
 
-def bar_list(rows, selected, less, more, key):
+def bar_list(rows, less, more, key):
     """The Upstream list: each factor's size as a bar.
 
     rows: dicts with the row's id, name, per (its unit), value (the size as text),
     effect, width (the bar's share of half the track, in %), color and pair (a mark
     after a row that overlaps another, or empty). less and more label the two ends
-    of the bar track.
+    of the bar track. Returns the row picked (see _picked).
     """
-    return _picked({"rows": rows, "less": less, "more": more}, selected, key)
+    return _picked({"rows": rows, "less": less, "more": more}, key)
 
 
-def word_list(rows, selected, heads, key):
+def word_list(rows, heads, key):
     """The Downstream list: each next-day thing's size in words, and how sure.
 
     rows: dicts with the row's id, name, value (the size in words), label and color (the
     label's dot; None for a row without enough data, which gets an empty dot and a
-    grey value). heads are the three column titles.
+    grey value). heads are the three column titles. Returns the row picked (see
+    _picked).
     """
-    return _picked({"rows": rows, "heads": heads}, selected, key)
+    return _picked({"rows": rows, "heads": heads}, key)

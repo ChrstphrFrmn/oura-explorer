@@ -76,9 +76,11 @@ def current_export():
 
 
 def normal_bedtime(export, days):
-    """The normal bedtime as of a date range's last night, as a clock time."""
+    """The normal bedtime as of a date range's last night, as a clock time, or None
+    when no night has one yet (then no row names it)."""
     last = export.nights_in(days).index.max()
-    return clock(summary.normal_bedtime(export.con, last))
+    normal = summary.normal_bedtime(export.con, last)
+    return None if normal is None else clock(normal)
 
 
 def top_card(export):
@@ -233,7 +235,7 @@ def bar_rows(outcome, bars, hide_weak):
                     }
                 )
     rows.sort(key=lambda row: (RANK[row["label"]], -abs(row["effect"])))
-    end = max((abs(row["effect"]) for row in rows), default=1) * 1.1
+    end = max((abs(row["effect"]) for row in rows), default=0) * 1.1 or 1
     for row in rows:
         row["width"] = round(abs(row["effect"]) / end * 50, 1)
     return rows, missing
@@ -298,11 +300,7 @@ def upstream_list(export, outcome, days, hide_weak):
         return None
     noun, measure = LIST_NOUN[outcome], MEASURES[outcome]
     picked = bar_list(
-        rows,
-        rows[0]["id"],
-        f"{measure.down} {noun}",
-        f"{measure.up} {noun}",
-        key=f"rows-{outcome}",
+        rows, f"{measure.down} {noun}", f"{measure.up} {noun}", key=f"rows-{outcome}"
     )
     legend = "".join(
         f'<span><i style="background: {color}"></i>{label}</span>'
@@ -315,8 +313,7 @@ def upstream_list(export, outcome, days, hide_weak):
         f'<div class="footnote"><div class="legend">{legend}</div>'
         f"<span>{escape(footnote)}</span></div>"
     )
-    shown = [row["id"] for row in rows]
-    return picked if picked in shown else shown[0]
+    return picked
 
 
 def downstream_list(export, outcome, days, hide_weak):
@@ -331,10 +328,9 @@ def downstream_list(export, outcome, days, hide_weak):
     for row in rows:
         row["color"] = COLOR.get(row["label"])
     heads = downstream_wording.heads(outcome)
-    picked = word_list(rows, rows[0]["id"], heads, key=f"next-{outcome}")
+    picked = word_list(rows, heads, key=f"next-{outcome}")
     st.html(f'<div class="footnote"><span>{escape(FOOTNOTE)}</span></div>')
-    shown = [row["id"] for row in rows]
-    return picked if picked in shown else shown[0]
+    return picked
 
 
 def box_top(words):

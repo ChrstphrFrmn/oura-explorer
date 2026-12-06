@@ -2,6 +2,8 @@
 
 import csv
 import io
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -19,6 +21,12 @@ def box_html(app):
     return [
         html.proto.body for html in app.get("html") if 'class="box"' in html.proto.body
     ]
+
+
+def picked(app):
+    """The row the list highlights, and the title box 3 opens with."""
+    row = json.loads(app.get("bidi_component")[0].proto.json)["selected"]
+    return row, re.search(r'class="caps">([^<]*)<', box_html(app)[0]).group(1)
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +52,31 @@ def test_every_sleep_measure_draws_its_page(app, outcome):
     app.selectbox(key="outcome").select(outcome).run()
     assert not app.exception
     assert box_html(app)
+
+
+def test_box_3_opens_the_row_the_list_highlights():
+    """Hours awake clicked, then Last 6 months, then Hide weak links. Hours awake stays
+    picked until Hide weak links hides it, and then the first row is picked. Box 3
+    opens the highlighted row every time."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["rows-rem_min"] = {"row": "hours_awake"}  # what a click leaves
+    app.run()
+    assert picked(app) == ("hours_awake", "Hours awake")
+    app.selectbox(key="dates").select("Last 6 months").run()
+    assert picked(app) == ("hours_awake", "Hours awake")
+    app.checkbox(key="hide_weak").check().run()
+    assert picked(app) == ("later", "Later than your normal bedtime")
+
+
+def test_before_any_click_the_first_row_is_picked_in_each_date_range():
+    """Downstream for REM: the first row is the daytime nap over all the data, and the
+    steps over the last 6 months."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["direction"] = "Downstream"
+    app.run()
+    assert picked(app) == ("napped", "Daytime nap the next day")
+    app.selectbox(key="dates").select("Last 6 months").run()
+    assert picked(app) == ("steps_ph", "Steps the next day")
 
 
 def test_downstream_opens_on_its_most_certain_row(app):

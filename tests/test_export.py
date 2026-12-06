@@ -1,6 +1,7 @@
 """Tests for an export: an upload read in memory, from a zip or the CSV files, what
 can't be read, and the results worked out from it."""
 
+import csv
 import gzip
 import io
 import re
@@ -13,7 +14,13 @@ import pytest
 from oura_explorer import export as export_module
 from oura_explorer.export import Export, NotAnExport, uploaded_files
 from oura_explorer.load import folder_files
-from oura_explorer.wording import NO_NIGHTS, NO_SLEEP_FILE, TOO_BIG, UNREADABLE
+from oura_explorer.wording import (
+    NO_MEASURES,
+    NO_NIGHTS,
+    NO_SLEEP_FILE,
+    TOO_BIG,
+    UNREADABLE,
+)
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -119,6 +126,42 @@ def test_a_missing_file_leaves_out_only_what_needs_it(demo):
     assert export.measures() == [
         m for m in from_folder.measures() if m != "sleep_score"
     ]
+
+
+def with_rem(sleep_file, seconds):
+    """The sleep file with every period's REM set to the same number of seconds."""
+    rows = list(csv.DictReader(io.StringIO(sleep_file.decode()), delimiter=";"))
+    out = io.StringIO()
+    writer = csv.DictWriter(out, rows[0].keys(), delimiter=";", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows([row | {"rem_sleep_duration": seconds} for row in rows])
+    return out.getvalue().encode()
+
+
+def test_a_sleep_measure_that_never_changes_leaves_the_menu(demo):
+    """No REM on any night leaves nothing to compare, so the menu drops it."""
+    files, from_folder = demo
+    flat = files | {"sleepmodel.csv": with_rem(files["sleepmodel.csv"], "0")}
+    export = Export.from_upload([zipped(flat)])
+    assert export.measures() == [m for m in from_folder.measures() if m != "rem_min"]
+
+
+# Two nights the same in every way: no sleep measure changes.
+SAME_TWO_NIGHTS = """\
+id;day;type;bedtime_start;bedtime_end;time_in_bed;total_sleep_duration;\
+rem_sleep_duration;deep_sleep_duration;latency;efficiency;average_hrv;\
+average_heart_rate;lowest_heart_rate
+a;2026-01-03;long_sleep;2026-01-02T22:00:00.000-06:00;2026-01-03T06:00:00.000-06:00;\
+28800;25200;5400;3600;600;88;40;60;50
+b;2026-01-04;long_sleep;2026-01-03T22:00:00.000-06:00;2026-01-04T06:00:00.000-06:00;\
+28800;25200;5400;3600;600;88;40;60;50
+"""
+
+
+def test_an_export_with_no_sleep_measure_that_changes_says_so():
+    """Nothing to compare on any sleep measure: a plain reason instead of a page."""
+    with pytest.raises(NotAnExport, match=re.escape(NO_MEASURES)):
+        Export.from_upload([zipped({"sleepmodel.csv": SAME_TWO_NIGHTS.encode()})])
 
 
 def test_a_date_range_counts_back_from_the_last_night(demo):

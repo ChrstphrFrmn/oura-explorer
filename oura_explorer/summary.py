@@ -72,5 +72,7 @@ def hard_level(con):
 
 
 def normal_bedtime(con, last):
-    """The person's normal bedtime as of the night last, in hours after noon."""
-    return con.cursor().execute(sql("normal_bedtime"), {"last": last}).fetchone()[0]
+    """The person's normal bedtime as of the night last, in hours after noon, or None
+    when no night up to then has one yet."""
+    found = con.cursor().execute(sql("normal_bedtime"), {"last": last}).fetchone()
+    return None if found is None else found[0]

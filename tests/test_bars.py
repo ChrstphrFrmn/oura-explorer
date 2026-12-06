@@ -27,6 +27,7 @@ from oura_explorer.bars import (
     pairs,
     partners,
 )
+from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -89,6 +90,18 @@ def test_the_worked_example():
     assert slopes[0] == pytest.approx(-0.3)
 
 
+def test_a_column_that_never_changes_is_left_out():
+    """The worked example with a column that never changes: the same slope, and none for
+    that column. Two columns that always change together can't be told apart."""
+    days = day_numbers(pd.DatetimeIndex(["2026-06-28", "2026-06-30", "2026-07-02"]))
+    stress, rem = np.array([10.0, 20.0, 30.0]), np.array([50.0, 46.0, 44.0])
+    slopes, errors = fit_window(rem, np.column_stack([stress, np.ones(3)]), days)
+    assert slopes[0] == pytest.approx(-0.3)
+    assert np.isnan(slopes[1]) and np.isnan(errors[1])
+    with pytest.raises(np.linalg.LinAlgError):
+        fit_window(rem, np.column_stack([stress, stress / 10]), days)
+
+
 def test_each_yes_night_needs_its_own_no_night():
     """Yes nights on days 0, 1 and 40, no nights on days 10 and 50."""
     days = np.array([0, 1, 10, 40, 50])
@@ -103,11 +116,19 @@ def test_benjamini_hochberg():
     assert q == pytest.approx([0.04, 0.16 / 3, 0.16 / 3, 0.5])
 
 
+def test_a_missing_p_value_leaves_the_others_alone():
+    """A missing p value gets no q value, and the others come out as if it weren't
+    there."""
+    q = benjamini_hochberg([0.01, float("nan"), 0.04, 0.03, 0.5])
+    assert np.isnan(q[1])
+    assert np.delete(q, 1) == pytest.approx([0.04, 0.16 / 3, 0.16 / 3, 0.5])
+
+
 def rem_terms(result):
     """Every tested term of the REM bars, by name."""
     return {
         term: found
-        for bar in result["bars"].values()
+        for bar in result.values()
         for term, found in bar.get("terms", {}).items()
     }
 
@@ -153,34 +174,69 @@ def test_demo_rem_bars_match_the_change_2_run(demo):
     """Every REM bar's size and label, evening nap short of data, and no night lost."""
     result = linked_bars(demo, "rem_min")
     check_terms(rem_terms(result), REM_TERMS)
-    assert "terms" not in result["bars"]["evening_nap"]
-    assert all(bar["lost"] == [] for bar in result["bars"].values())
-    late = result["groups"]["terms"]["late_group"]
-    assert late["effect"] == pytest.approx(-10.92, abs=0.005)
+    assert "terms" not in result["evening_nap"]
+    assert all(bar["lost"] == [] for bar in result.values())
 
 
 def test_without_a_watch_there_is_no_workouts_bar(demo):
     """With no hard minutes, no bar holds workouts and REM is back to the Change 4 run."""
     result = linked_bars(demo.assign(hard_min=np.nan), "rem_min")
-    assert "hard_min" not in result["bars"]
-    assert not any("hard_min" in bar["held"] for bar in result["bars"].values())
+    assert "hard_min" not in result
+    assert not any("hard_min" in bar["held"] for bar in result.values())
     check_terms(rem_terms(result), REM_TERMS_WITHOUT_WORKOUTS)
+
+
+def test_a_factor_that_never_changes_on_a_rows_nights_is_left_out(demo):
+    """Two evening naps, both on nights without heart rate before bed, so the heart rate
+    before bed row never sees one. Every row still gets its result, Upstream and
+    Downstream, instead of none."""
+    lonely = demo.assign(evening_nap=0.0)
+    no_heart_rate = lonely.index[lonely["bb_hr"].isna() & lonely["day_ok"]][:2]
+    lonely.loc[no_heart_rate, "evening_nap"] = 1.0
+    assert set(rem_terms(linked_bars(lonely, "rem_min"))) == set(REM_TERMS)
+    rows = downstream(lonely, "rem_min")
+    assert [column for column, row in rows.items() if "estimate" not in row] == [
+        "evening_nap"
+    ]
+
+
+def test_a_row_whose_factor_never_changes_gets_no_result(demo):
+    """Hard minutes only on 3 nights the workouts row can't use: that row has no result,
+    and every row that takes workouts into account still has one."""
+    still = demo.assign(hard_min=0.0)
+    still.loc[still.index[still["spread_min"].isna()][:3], "hard_min"] = 20.0
+    bars = linked_bars(still, "rem_min")
+    assert bars["hard_min"]["terms"] == {} and "tied" not in bars["hard_min"]
+    assert set(rem_terms(bars)) == set(REM_TERMS) - {"hard_min"}
+
+
+def test_factors_that_always_change_together_mark_the_row_tied(demo):
+    """The only daytime nap falls on the only evening nap's day, so the two columns are
+    the same: the before-bed rows, which take both into account, are tied."""
+    tied = demo.assign(napped=0.0, evening_nap=0.0)
+    day = tied.index[tied["bb_stress"].notna() & tied["stress_share"].notna()][100]
+    tied.loc[day, ["napped", "evening_nap"]] = 1.0
+    bars = linked_bars(tied, "rem_min")
+    assert [bar for bar, found in bars.items() if found.get("tied")] == [
+        "bb_stress",
+        "bb_hr",
+        "bb_steps_k",
+    ]
+    assert all("terms" not in bars[bar] for bar in ("bb_stress", "bb_hr"))
 
 
 def test_too_few_nights_for_a_normal_bedtime_means_no_bedtime_bar(demo):
     """The first 3 nights have no normal bedtime yet (it needs 5), so there's no bedtime
-    bar to fit, no bedtime groups and no bedtime breakdown."""
+    bar to fit and no bedtime breakdown."""
     first_nights = demo.iloc[:3]
-    result = linked_bars(first_nights, "rem_min")
-    assert "bedtime" not in result["bars"]
-    assert result["groups"] is None
+    assert "bedtime" not in linked_bars(first_nights, "rem_min")
     assert bedtime_breakdown(first_nights, "rem_min") is None
 
 
 def test_demo_month_version_matches_the_change_3_run(demo):
     """Without workouts, the month version gives the Change 3 numbers for two REM bars."""
     without = demo.assign(hard_min=np.nan)
-    bars = linked_bars(without, "rem_min", compare="same month")["bars"]
+    bars = linked_bars(without, "rem_min", compare="same month")
     later = bars["bedtime"]["terms"]["later"]
     assert later["effect"] == pytest.approx(-4.63, abs=0.005)
     assert bars["napped"]["terms"]["napped"]["effect"] == pytest.approx(6.87, abs=0.005)
@@ -193,7 +249,7 @@ def test_the_bedtime_breakdown_adds_up(demo):
     20 minutes less sleep and 1.11 are left over.
     """
     split = bedtime_breakdown(demo, "rem_min")
-    bar = linked_bars(demo, "rem_min")["bars"]["bedtime"]["terms"]
+    bar = linked_bars(demo, "rem_min")["bedtime"]["terms"]
     for side, parts in split["sides"].items():
         assert parts["total"]["effect"] == pytest.approx(bar[side]["effect"])
         added = parts["through_sleep"] + parts["rest"]["effect"]
@@ -286,7 +342,7 @@ def test_bar_nights_are_the_nights_a_bar_uses():
     """The nights behind REM's nap bar: as many as the bar reports, 32 after a nap."""
     nightly = nightly_frame(load_export(DEMO_EXPORT))
     corr = lookalikes(nightly)
-    found = linked_bars(nightly, "rem_min")["bars"]["napped"]
+    found = linked_bars(nightly, "rem_min")["napped"]
     nights, lost = bar_nights(nightly, "rem_min", "napped", corr)
     assert len(nights) == found["nights"] == 240 and found["yes"] == 32
     assert int(nights["napped"].sum()) == 32 and len(lost) == len(found["lost"])

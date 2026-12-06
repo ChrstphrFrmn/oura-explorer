@@ -114,13 +114,11 @@ def test_demo_export_matches_the_change_3_counts():
             count(bb_stress),
             count(bb_hr),
             count(bb_steps_k),
-            sum(early_group),
-            sum(late_group),
             count(hard_min),
             count(*) FILTER (WHERE hard_min > 0)
         FROM nightly
         """).fetchone()
-    assert counts == (269, 248, 248, 36, 12, 250, 233, 259, 40, 44, 262, 200)
+    assert counts == (269, 248, 248, 36, 12, 250, 233, 259, 262, 200)
 
 
 DAY_OF_JAN_7 = """

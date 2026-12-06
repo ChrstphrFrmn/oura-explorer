@@ -17,6 +17,7 @@ from oura_explorer.wording import (
     clock,
     data_range,
     loaded,
+    missing_note,
     ranged,
     rounded,
     pair_line,
@@ -39,7 +40,7 @@ def demo():
 def box_for(demo, outcome, term):
     """Box 3 for one sleep measure and row, on all of the demo export's nights."""
     con, nightly = demo
-    bars = linked_bars(nightly, outcome)["bars"]
+    bars = linked_bars(nightly, outcome)
     tested = sum(len(found.get("terms", {})) for found in bars.values())
     breakdown = bedtime_breakdown(nightly, outcome)
     normal = clock(summary.normal_bedtime(con, nightly.index.max()))
@@ -126,6 +127,29 @@ def test_not_enough_data_says_why(demo):
         "You have 7 of the 20 nights after an evening nap that this comparison needs. "
         "Every one has to be paired with a night without an evening nap no more than "
         "15 days away."
+    )
+
+
+def test_a_row_with_enough_nights_but_no_result_says_why():
+    """A factor that never changes on the row's nights, and factors that always change
+    together: the list's footnote and box 3 say which."""
+    still = {"nights": 263, "terms": {}}
+    assert missing_note("hard_min", still) == (
+        "Workouts: no result (it doesn't change on these nights)."
+    )
+    words = box("rem_min", "hard_min", still, 13, None, "8:05 PM", 142)
+    assert words.sentence == "Not enough data yet."
+    assert words.why == (
+        "On the 263 nights this comparison would use, this factor never changes "
+        "between nights up to 15 days apart, so there's nothing to compare."
+    )
+    tied = {"nights": 231, "tied": True}
+    assert missing_note("bb_stress", tied) == (
+        "Stress before bed: no result (it can't be worked out on these nights)."
+    )
+    assert box("rem_min", "bb_stress", tied, 13, None, "8:05 PM", 142).why == (
+        "On the 231 nights this comparison would use, some of its factors always "
+        "change together, so it can't be worked out."
     )
 
 
