@@ -10,11 +10,13 @@ from oura_explorer.bars import bedtime_breakdown, linked_bars, nightly_frame
 from oura_explorer.load import load_export
 from oura_explorer.wording import (
     BEFORE_BED_LINE,
+    FACTORS,
     OVERLAP_NOTE,
     bar_of,
     box,
     chart_words,
     clock,
+    compared,
     data_range,
     loaded,
     missing_note,
@@ -166,6 +168,23 @@ def test_stress_before_bed_on_hrv_gets_both_notes(demo):
     assert words.pair_line == (
         "more stress before bed usually comes with a higher heart rate before bed, so "
         "this result can't tell how much comes from each."
+    )
+
+
+def test_the_bedtime_line_shows_only_when_bedtime_is_taken_into_account():
+    """A before-bed row says why bedtime is on its list only when bedtime is on it."""
+    with_bedtime = compared("bb_stress", ["last_sleep_h", "bedtime", "hours_awake"])
+    assert with_bedtime.endswith(BEFORE_BED_LINE)
+    assert BEFORE_BED_LINE not in compared("bb_stress", ["last_sleep_h", "hours_awake"])
+
+
+def test_the_evening_nap_line_matches_how_naps_are_counted():
+    """The midpoint in the last 3 hours before the normal bedtime or later, and the nap
+    over before bed."""
+    assert FACTORS["evening_nap"].line == (
+        "A nap counts here if it lasted at least 10 minutes, its midpoint fell in the "
+        "last 3 hours before your normal bedtime or later, and it ended before you went "
+        "to bed."
     )
 
 

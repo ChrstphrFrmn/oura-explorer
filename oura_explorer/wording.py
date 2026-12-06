@@ -239,8 +239,9 @@ FACTORS = {
     ),
     "evening_nap": Factor(
         "Evening nap",
-        "A nap counts here if it lasted at least 10 minutes and its midpoint was "
-        "within 3 hours of your normal bedtime.",
+        "A nap counts here if it lasted at least 10 minutes, its midpoint fell in the "
+        "last 3 hours before your normal bedtime or later, and it ended before you went "
+        "to bed.",
         "Nights after an evening nap",
         "Evening naps have no clear link with your {name}.",
         "after an evening nap",
@@ -504,7 +505,7 @@ def compared(term, held_bars):
             f"factor{'' if one else 's'}{when}, to keep {'it' if one else 'them'} from "
             f"explaining the difference: {listed([held_name(b) for b in held_bars])}."
         )
-    if term in BEFORE_BED:
+    if term in BEFORE_BED and "bedtime" in held_bars:
         text.append(BEFORE_BED_LINE)
     return " ".join(text)
 

@@ -43,6 +43,11 @@ SLEEP_UNITS = {
 }
 
 
+# A row's own value that night is among what it's matched on through this column, when
+# it isn't the row's own column: the bedtime row's, through the bedtime bar's later side.
+OWN_COLUMN = {"dev": "later"}
+
+
 class Row(NamedTuple):
     """A next-day thing: its label, how to show it in its unit, and whether it's yes/no."""
 
@@ -104,10 +109,11 @@ def row_nights(nightly, outcome, column, matched):
 def fit_row(nightly, outcome, column, matched):
     """One row: the nights behind it and, if there are enough, its estimate.
 
-    A yes/no row also counts its nights followed by a yes. With enough nights, a row
-    whose sleep measure doesn't change between the nights compared gets no estimate,
-    and one whose columns change together so that nothing can be told apart is marked
-    tied.
+    A yes/no row also counts its nights followed by a yes, and own_held says whether
+    the row's own value that night is among what it's matched on. With enough nights, a
+    row whose sleep measure doesn't change between the nights compared gets no
+    estimate, and one whose columns change together so that nothing can be told apart
+    is marked tied.
     """
     row = ROWS[column]
     nights, lost = row_nights(nightly, outcome, column, matched)
@@ -115,6 +121,7 @@ def fit_row(nightly, outcome, column, matched):
     result = {
         "nights": len(nights),
         "lost": [f"{night:%Y-%m-%d}" for night in lost],
+        "own_held": OWN_COLUMN.get(column, column) in matched,
     }
     enough = len(nights) >= MIN_NIGHTS
     if row.yes_no:

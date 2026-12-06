@@ -369,11 +369,12 @@ def box(outcome, column, found, tested, normal, hard):
     note = ""
     if column in OVERLAP_FACTORS and outcome in OVERLAP_MEASURES:
         note = OVERLAP_NOTE
+    including = f", including {row.own}," if found["own_held"] else ","
     compared = (
         f"{SUBJECT[outcome]} is compared with other nights up to 15 days earlier or "
         "later, because your routine can change over the year. The comparison also "
-        f"takes into account every factor in the Upstream list for that night, "
-        f"including {row.own}, to keep them from explaining the difference."
+        "takes into account every factor in the Upstream list for that night"
+        f"{including} to keep them from explaining the difference."
     )
     return Box(
         title,

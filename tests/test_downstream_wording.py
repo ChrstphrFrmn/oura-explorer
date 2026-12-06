@@ -106,6 +106,21 @@ def test_a_row_with_enough_nights_but_no_result_says_why():
     )
 
 
+def test_the_box_names_its_own_factor_only_when_it_is_taken_into_account(demo):
+    """Without the bedtime factor on the Upstream list, the bedtime row doesn't claim it
+    took that night's bedtime into account."""
+    con, nightly = demo
+    one_sided = nightly.assign(earlier=0.0)  # never earlier than normal: no bedtime bar
+    found = downstream(one_sided, "average_hrv")["dev"]
+    assert not found["own_held"]
+    words = box("average_hrv", "dev", found, 9, "8:05 PM", 142)
+    assert "including" not in words.compared
+    assert words.compared.endswith(
+        "takes into account every factor in the Upstream list for that night, to keep "
+        "them from explaining the difference."
+    )
+
+
 def test_hrv_list_matches_the_board(demo):
     """The list: most sure first, sizes in words, then the row without enough data."""
     _, nightly = demo
