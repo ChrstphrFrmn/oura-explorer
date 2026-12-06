@@ -137,6 +137,18 @@ def test_a_wake_up_past_noon_counts_on_from_the_night_before(tmp_path):
     assert clock(sum(wake) / 2) == "12:00 PM"
 
 
+def test_a_nights_time_to_fall_asleep_comes_from_its_first_piece(tmp_path):
+    """A night in two pieces half an hour apart, the first without a time to fall
+    asleep: the night has none, not the second piece's 5 minutes."""
+    first = sleep_row(1, 2, local(1, 22), local(2, 1), 150).split(";")
+    second = sleep_row(2, 2, local(2, 1, 30), local(2, 6), 240).split(";")
+    first[9], second[9] = "", "300"
+    sleep = [SLEEP_COLUMNS, ";".join(first), ";".join(second)]
+    (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
+    query = "SELECT pieces, latency_min FROM nights"
+    assert load_export(tmp_path).execute(query).fetchall() == [(2, None)]
+
+
 DAY_OF_JAN_7 = """
     SELECT epoch(t.day_stop), d.steps_ph, sum(s.steps)
     FROM nights AS n

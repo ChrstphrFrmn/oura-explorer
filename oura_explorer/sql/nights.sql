@@ -6,7 +6,7 @@
 --      time order. Two nights less than an hour apart become one, under the later day.
 --      Minutes asleep add up across the pieces; time in bed runs from the first piece's
 --      start to the last one's end; heart rate and HRV are averaged by minutes asleep;
---      time to fall asleep is the first piece's.
+--      time to fall asleep is the first piece's, missing if the first piece has none.
 --   3. Each night is paired with the end of the night before: when its day began.
 CREATE TABLE nights AS
 WITH ranked AS (
@@ -51,7 +51,7 @@ joined AS (
         sum(asleep_min) AS asleep_min,
         sum(rem_min) AS rem_min,
         sum(deep_min) AS deep_min,
-        arg_min(latency_min, start_at) AS latency_min,
+        arg_min_null(latency_min, start_at) AS latency_min,
         sum(average_hrv * asleep_min)
             / sum(asleep_min) FILTER (WHERE average_hrv IS NOT NULL)
             AS average_hrv,
