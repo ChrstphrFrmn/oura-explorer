@@ -298,11 +298,7 @@ def upstream_list(export, outcome, days, hide_weak):
         return None
     noun, measure = LIST_NOUN[outcome], MEASURES[outcome]
     picked = bar_list(
-        rows,
-        rows[0]["id"],
-        f"{measure.down} {noun}",
-        f"{measure.up} {noun}",
-        key=f"rows-{outcome}",
+        rows, f"{measure.down} {noun}", f"{measure.up} {noun}", key=f"rows-{outcome}"
     )
     legend = "".join(
         f'<span><i style="background: {color}"></i>{label}</span>'
@@ -315,8 +311,7 @@ def upstream_list(export, outcome, days, hide_weak):
         f'<div class="footnote"><div class="legend">{legend}</div>'
         f"<span>{escape(footnote)}</span></div>"
     )
-    shown = [row["id"] for row in rows]
-    return picked if picked in shown else shown[0]
+    return picked
 
 
 def downstream_list(export, outcome, days, hide_weak):
@@ -331,10 +326,9 @@ def downstream_list(export, outcome, days, hide_weak):
     for row in rows:
         row["color"] = COLOR.get(row["label"])
     heads = downstream_wording.heads(outcome)
-    picked = word_list(rows, rows[0]["id"], heads, key=f"next-{outcome}")
+    picked = word_list(rows, heads, key=f"next-{outcome}")
     st.html(f'<div class="footnote"><span>{escape(FOOTNOTE)}</span></div>')
-    shown = [row["id"] for row in rows]
-    return picked if picked in shown else shown[0]
+    return picked
 
 
 def box_top(words):
