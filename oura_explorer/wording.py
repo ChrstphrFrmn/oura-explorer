@@ -881,6 +881,9 @@ WITHOUT = {
     "dailysleep.csv": "no sleep scores, so sleep score isn't in the menu",
     "importedheartrate.csv": "no watch heart rate, so there's no workouts row",
 }
+# When the list has no rows (okayed Dec 6).
+HIDDEN = "Hide weak links hid every row: none has strong or some evidence in this date range."
+NO_RESULT = "No row has a result in this date range yet."
 SHORT_HEAD = "Not enough data yet"
 SHORT_WHY = (
     f"A row needs at least {MIN_NIGHTS} nights that have everything it's compared on, "
@@ -935,12 +938,25 @@ def loaded(count, first, last, files):
     return lines
 
 
-def short_line(count):
-    """The list's line when the export has too few nights for any row."""
+def short_line(count, dates=None):
+    """The list's line when the export, or the date range picked (dates, such as 'Last 3
+    months'), has too few nights for any row."""
+    whose = "Your export has" if dates is None else f"The {dates.lower()} have"
     return (
-        f"Your export has {nights(count)}. Every row needs at least {MIN_NIGHTS}, so "
-        "none has a result yet."
+        f"{whose} {nights(count)}. Every row needs at least {MIN_NIGHTS}, so none has a "
+        "result yet."
     )
+
+
+def empty_list(count, dates, hidden, missing):
+    """What the Upstream list says instead of rows: that Hide weak links hid them all,
+    that the date range (count nights; dates as for short_line) is too short, or that
+    no row has a result, with each row's reason (missing)."""
+    if hidden:
+        return HIDDEN
+    if count < MIN_NIGHTS:
+        return short_line(count, dates)
+    return " ".join([NO_RESULT, *missing])
 
 
 def short_sentence(count, first, last):

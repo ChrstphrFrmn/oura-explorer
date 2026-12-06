@@ -235,6 +235,10 @@ ROWS = {
 RANK = {"Strong evidence": 0, "Some evidence": 1, "No clear link": 2}
 # The list's value for a row with enough nights but no result (downstream.fit_row).
 CANT_WORK_OUT = "can't be worked out on these nights"
+# Box 3 when no row has a result, and not every row is short of nights (okayed Dec 6).
+NO_ROW_RESULT = (
+    "No row on this list has a result yet. The list says why next to each row."
+)
 
 
 def every(outcome):
@@ -462,10 +466,14 @@ def list_rows(rows):
         )
     summary = ""
     if rest and not tested:
-        low, high = min(r["nights"] for _, r in rest), max(r["nights"] for _, r in rest)
-        have = f"{low}" if low == high else f"{low} to {high}"
-        summary = (
-            "Not enough data yet for any row on this list. Every row needs "
-            f"{MIN_NIGHTS} nights, and in this date range they have {have}."
-        )
+        summary = NO_ROW_RESULT
+        if all(r["nights"] < MIN_NIGHTS for _, r in rest):
+            low, high = min(r["nights"] for _, r in rest), max(
+                r["nights"] for _, r in rest
+            )
+            have = f"{low}" if low == high else f"{low} to {high}"
+            summary = (
+                "Not enough data yet for any row on this list. Every row needs "
+                f"{MIN_NIGHTS} nights, and in this date range they have {have}."
+            )
     return listed, summary

@@ -121,6 +121,20 @@ def test_the_box_names_its_own_factor_only_when_it_is_taken_into_account(demo):
     )
 
 
+def test_with_no_row_result_box_3_says_why():
+    """Every row short of nights: the 60-night sentence. A nap row with the nights but
+    too few naps: the list says why, row by row."""
+    short = {"stress_share": {"nights": 45}, "napped": {"nights": 50, "paired_yes": 4}}
+    assert list_rows(short)[1] == (
+        "Not enough data yet for any row on this list. Every row needs 60 nights, and in "
+        "this date range they have 45 to 50."
+    )
+    naps = short | {"napped": {"nights": 70, "paired_yes": 4}}
+    assert list_rows(naps)[1] == (
+        "No row on this list has a result yet. The list says why next to each row."
+    )
+
+
 def test_hrv_list_matches_the_board(demo):
     """The list: most sure first, sizes in words, then the row without enough data."""
     _, nightly = demo

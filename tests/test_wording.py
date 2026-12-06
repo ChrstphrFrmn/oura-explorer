@@ -18,6 +18,7 @@ from oura_explorer.wording import (
     clock,
     compared,
     data_range,
+    empty_list,
     loaded,
     missing_note,
     ranged,
@@ -250,6 +251,25 @@ def test_a_short_export_says_why_nothing_shows():
     )
     assert short_sentence(45, date(2026, 8, 16), date(2026, 9, 29)) == (
         "Your export has 45 nights, Aug 16 to Sep 29, 2026."
+    )
+
+
+def test_an_empty_list_says_why():
+    """Hide weak links hid every row; the date range is short; or no row has a result,
+    with the reasons from under the list."""
+    reasons = ["Workouts: not enough data (45 of the 60 nights it needs)."]
+    assert empty_list(90, "Last 3 months", True, reasons) == (
+        "Hide weak links hid every row: none has strong or some evidence in this date "
+        "range."
+    )
+    assert empty_list(50, "Last 3 months", False, reasons) == (
+        "The last 3 months have 50 nights. Every row needs at least 60, so none has a "
+        "result yet."
+    )
+    assert empty_list(45, None, False, reasons) == short_line(45)
+    assert empty_list(90, "Last 3 months", False, reasons) == (
+        "No row has a result in this date range yet. Workouts: not enough data (45 of "
+        "the 60 nights it needs)."
     )
 
 

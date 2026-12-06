@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 from oura_explorer.export import Export
 from oura_explorer.load import folder_files
-from oura_explorer.wording import MEASURES, SHORT_HEAD, short_line
+from oura_explorer.wording import HIDDEN, MEASURES, SHORT_HEAD, short_line
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -105,6 +105,17 @@ def test_shorter_date_ranges_draw(app, direction, dates):
     app.selectbox(key="dates").select(dates).run()
     assert not app.exception
     assert box_html(app)
+
+
+def test_hide_weak_links_says_when_it_hid_every_row():
+    """Sleep efficiency over the last 6 months has no clear link on any row."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["outcome"] = "efficiency"
+    app.session_state["dates"] = "Last 6 months"
+    app.session_state["hide_weak"] = True
+    app.run()
+    assert not app.exception
+    assert HIDDEN in " ".join(html.proto.body for html in app.get("html"))
 
 
 @pytest.mark.parametrize("by", ["By month", "By day of week", "By week"])
