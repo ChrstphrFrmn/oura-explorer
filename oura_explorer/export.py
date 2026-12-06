@@ -22,6 +22,7 @@ from oura_explorer.downstream import downstream
 from oura_explorer.load import EXPORT_FILES, folder_files, load_files, night_summary
 from oura_explorer.wording import (
     MEASURES,
+    NO_MEASURES,
     NO_NIGHTS,
     NO_SLEEP_FILE,
     TOO_BIG,
@@ -105,6 +106,8 @@ class Export:
             raise NotAnExport(UNREADABLE) from error
         if export.nightly.empty:
             raise NotAnExport(NO_NIGHTS)
+        if not export.measures():
+            raise NotAnExport(NO_MEASURES)
         return export
 
     def summary(self):
@@ -112,8 +115,14 @@ class Export:
         return night_summary(self.con)
 
     def measures(self):
-        """The sleep measures the export has a value for on at least one night."""
-        return [name for name in MEASURES if self.nightly[name].notna().any()]
+        """The sleep measures the page can show: each needs a value on at least one
+        night, and two different values once it has values on two or more. One that's
+        the same every night has nothing to compare."""
+        return [
+            name
+            for name in MEASURES
+            if self.nightly[name].nunique() > 1 or self.nightly[name].count() == 1
+        ]
 
     def nights_in(self, days):
         """The nights in a date range: every one, or the last days days."""

@@ -388,11 +388,16 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
 
 
 def benjamini_hochberg(p):
-    """Benjamini-Hochberg q values for a list of p values."""
+    """Benjamini-Hochberg q values for a list of p values.
+
+    A p value that's missing (NaN) gets no q value and isn't counted, so it can't
+    change the others.
+    """
     p = np.asarray(p, float)
-    order = np.argsort(p)
-    ranked = p[order] * len(p) / np.arange(1, len(p) + 1)
-    q = np.empty_like(p)
+    q = np.full_like(p, np.nan)
+    order = np.flatnonzero(~np.isnan(p))
+    order = order[np.argsort(p[order])]
+    ranked = p[order] * len(order) / np.arange(1, len(order) + 1)
     q[order] = np.minimum(np.minimum.accumulate(ranked[::-1])[::-1], 1)
     return q
 

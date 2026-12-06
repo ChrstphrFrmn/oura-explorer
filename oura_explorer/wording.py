@@ -864,6 +864,10 @@ NO_SLEEP_FILE = (
 )
 UNREADABLE = "This doesn't look like an Oura export: its files couldn't be read."
 NO_NIGHTS = "This export has no nights in it."
+NO_MEASURES = (
+    "This export has no sleep data the site can use: each sleep measure is blank, or "
+    "the same every night."
+)
 TOO_BIG = (
     "This export is too big for the site: its files come to more than 500 MB unpacked."
 )

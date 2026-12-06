@@ -116,6 +116,14 @@ def test_benjamini_hochberg():
     assert q == pytest.approx([0.04, 0.16 / 3, 0.16 / 3, 0.5])
 
 
+def test_a_missing_p_value_leaves_the_others_alone():
+    """A missing p value gets no q value, and the others come out as if it weren't
+    there."""
+    q = benjamini_hochberg([0.01, float("nan"), 0.04, 0.03, 0.5])
+    assert np.isnan(q[1])
+    assert np.delete(q, 1) == pytest.approx([0.04, 0.16 / 3, 0.16 / 3, 0.5])
+
+
 def rem_terms(result):
     """Every tested term of the REM bars, by name."""
     return {

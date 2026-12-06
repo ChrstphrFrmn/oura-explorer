@@ -233,7 +233,7 @@ def bar_rows(outcome, bars, hide_weak):
                     }
                 )
     rows.sort(key=lambda row: (RANK[row["label"]], -abs(row["effect"])))
-    end = max((abs(row["effect"]) for row in rows), default=1) * 1.1
+    end = max((abs(row["effect"]) for row in rows), default=0) * 1.1 or 1
     for row in rows:
         row["width"] = round(abs(row["effect"]) / end * 50, 1)
     return rows, missing
