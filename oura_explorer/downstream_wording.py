@@ -85,8 +85,8 @@ ROWS = {
     "stress_share": NextDay(
         "Daytime stress the next day",
         "Daytime stress",
-        "The percentage of ring readings showing high stress the next day, from wake-up "
-        "until 3 hours before your normal bedtime.",
+        "The percentage of ring readings showing high stress the next day, from "
+        "wake-up until 3 hours before your normal bedtime.",
         "level",
         "points",
         "higher",
@@ -100,8 +100,8 @@ ROWS = {
     "calm_share": NextDay(
         "Calm time the next day",
         "Calm time",
-        "The percentage of ring readings showing calm the next day, from wake-up until 3 "
-        "hours before your normal bedtime.",
+        "The percentage of ring readings showing calm the next day, from wake-up "
+        "until 3 hours before your normal bedtime.",
         "level",
         "points",
         "higher",
@@ -235,6 +235,10 @@ ROWS = {
 RANK = {"Strong evidence": 0, "Some evidence": 1, "No clear link": 2}
 # The list's value for a row with enough nights but no result (downstream.fit_row).
 CANT_WORK_OUT = "can't be worked out on these nights"
+# Box 3 when no row has a result, and not every row is short of nights (okayed Dec 6).
+NO_ROW_RESULT = (
+    "No row on this list has a result yet. The list says why next to each row."
+)
 
 
 def every(outcome):
@@ -275,7 +279,10 @@ def both_ways(row, low, high):
 def result(row, number, way):
     """The finding's second half, after 'is associated with'."""
     if row.kind == "chance":
-        return f"a roughly {number} percentage point {way} chance of taking {row.nap} {row.when}"
+        return (
+            f"a roughly {number} percentage point {way} chance of taking {row.nap} "
+            f"{row.when}"
+        )
     if row.kind == "count":
         return f"roughly {number} {way} {row.unit}{row.tail} {row.when}"
     if row.kind == "bedtime":
@@ -308,15 +315,16 @@ def not_enough(outcome, row, found):
         why.append(
             f"You have {found['nights']} of the {MIN_NIGHTS} nights needed for this "
             f"comparison. A night counts when it has data for your "
-            f"{MEASURES[outcome].name}, for {row.data or row.thing} and for the factors "
-            "the comparison takes into account. It also needs another night like that "
-            "within 15 days."
+            f"{MEASURES[outcome].name}, for {row.data or row.thing} and for the "
+            "factors the comparison takes into account. It also needs another night "
+            "like that within 15 days."
         )
     if row.kind == "chance" and found["paired_yes"] < MIN_PAIRED_YES:
         why.append(
             f"You {'also ' if why else ''}have {found['paired_yes']} of the "
-            f"{MIN_PAIRED_YES} nights {row.count} that this comparison needs. Every one "
-            f"has to be paired with a night not {row.count}, no more than 15 days away."
+            f"{MIN_PAIRED_YES} nights {row.count} that this comparison needs. Every "
+            f"one has to be paired with a night not {row.count}, no more than 15 days "
+            "away."
         )
     if not why:
         reason = TIED_WHY if found.get("tied") else UNCHANGED_WHY
@@ -369,11 +377,12 @@ def box(outcome, column, found, tested, normal, hard):
     note = ""
     if column in OVERLAP_FACTORS and outcome in OVERLAP_MEASURES:
         note = OVERLAP_NOTE
+    including = f", including {row.own}," if found["own_held"] else ","
     compared = (
         f"{SUBJECT[outcome]} is compared with other nights up to 15 days earlier or "
         "later, because your routine can change over the year. The comparison also "
-        f"takes into account every factor in the Upstream list for that night, "
-        f"including {row.own}, to keep them from explaining the difference."
+        "takes into account every factor in the Upstream list for that night"
+        f"{including} to keep them from explaining the difference."
     )
     return Box(
         title,
@@ -461,10 +470,14 @@ def list_rows(rows):
         )
     summary = ""
     if rest and not tested:
-        low, high = min(r["nights"] for _, r in rest), max(r["nights"] for _, r in rest)
-        have = f"{low}" if low == high else f"{low} to {high}"
-        summary = (
-            "Not enough data yet for any row on this list. Every row needs "
-            f"{MIN_NIGHTS} nights, and in this date range they have {have}."
-        )
+        summary = NO_ROW_RESULT
+        if all(r["nights"] < MIN_NIGHTS for _, r in rest):
+            low, high = min(r["nights"] for _, r in rest), max(
+                r["nights"] for _, r in rest
+            )
+            have = f"{low}" if low == high else f"{low} to {high}"
+            summary = (
+                "Not enough data yet for any row on this list. Every row needs "
+                f"{MIN_NIGHTS} nights, and in this date range they have {have}."
+            )
     return listed, summary

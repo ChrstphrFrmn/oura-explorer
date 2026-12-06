@@ -45,7 +45,8 @@ def write_sleep(folder, periods):
 
 
 def test_demo_export_gives_the_nights_in_the_analysis_log():
-    """269 nights from Jan 3 to Sep 29, 2026, none for May 25, each paired with the one before."""
+    """269 nights from Jan 3 to Sep 29, 2026, none for May 25, each paired with the
+    night before it."""
     con = load_export(DEMO_EXPORT)
     assert night_summary(con) == (269, date(2026, 1, 3), date(2026, 9, 29))
     assert con.execute(
@@ -64,7 +65,7 @@ def test_demo_export_gives_the_nights_in_the_analysis_log():
 
 
 def test_sleep_less_than_an_hour_away_joins_the_night(tmp_path):
-    """A doze 30 minutes before bed joins the night; a nap 5 hours before stays a nap."""
+    """A doze 30 minutes before bed joins the night; one 5 hours before stays a nap."""
     write_sleep(
         tmp_path,
         [
@@ -98,7 +99,7 @@ def test_sleep_less_than_an_hour_away_joins_the_night(tmp_path):
 
 
 def test_stress_labels_come_back_the_right_way_round(tmp_path):
-    """The export puts stress readings under recovery_value and calm ones under stress_value."""
+    """Stress readings are under recovery_value and calm ones under stress_value."""
     (tmp_path / "daytimestress.csv").write_text(
         "timestamp;recovery_value;stress_value\n"
         "2026-01-10T07:00:00.000Z;80;\n"

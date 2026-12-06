@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from oura_explorer.load import load_export
+from oura_explorer.wording import clock
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 CENTRAL = timezone(timedelta(hours=-6))
@@ -84,7 +85,7 @@ def one_day(tmp_path):
 
 
 def test_the_day_is_counted_up_to_the_stop(one_day):
-    """Shares, steps per hour, naps and hard minutes for the night of Jan 7 come out as built."""
+    """Jan 7's shares, steps per hour, naps and hard minutes come out as built."""
     row = one_day.execute("""
         SELECT normal_bed_h, day_ok, stress_share, calm_share, steps_ph,
                nap_min, napped, evening_nap, hard_min
@@ -101,8 +102,10 @@ def test_no_imported_heart_rate_leaves_hard_minutes_empty(one_day, tmp_path):
     assert con.execute("SELECT count(hard_min) FROM nightly").fetchone() == (0,)
 
 
-def test_demo_export_matches_the_change_3_counts():
-    """The demo export gives the night counts from the Change 3 and Change 2 runs."""
+def test_demo_export_gives_the_counts_found_before_the_site():
+    """The demo export gives the night counts found before the site was built, with the
+    day counted up to 3 hours before the normal bedtime and hard minutes from the
+    watch."""
     con = load_export(DEMO_EXPORT)
     counts = con.execute("""
         SELECT
@@ -119,6 +122,33 @@ def test_demo_export_matches_the_change_3_counts():
         FROM nightly
         """).fetchone()
     assert counts == (269, 248, 248, 36, 12, 250, 233, 259, 262, 200)
+
+
+def test_a_wake_up_past_noon_counts_on_from_the_night_before(tmp_path):
+    """In bed at midnight twice, up at 11:55 AM and then at 12:05 PM: 23.9 and 24.1
+    hours after the noon before bed, which average to noon, not to midnight."""
+    sleep = [
+        SLEEP_COLUMNS,
+        sleep_row(1, 2, local(2, 0), local(2, 11, 55), 600),
+        sleep_row(2, 3, local(3, 0), local(3, 12, 5), 600),
+    ]
+    (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
+    query = "SELECT wake_h FROM nightly ORDER BY night"
+    wake = [value for (value,) in load_export(tmp_path).execute(query).fetchall()]
+    assert wake == pytest.approx([23 + 55 / 60, 24 + 5 / 60])
+    assert clock(sum(wake) / 2) == "12:00 PM"
+
+
+def test_a_nights_time_to_fall_asleep_comes_from_its_first_piece(tmp_path):
+    """A night in two pieces half an hour apart, the first without a time to fall
+    asleep: the night has none, not the second piece's 5 minutes."""
+    first = sleep_row(1, 2, local(1, 22), local(2, 1), 150).split(";")
+    second = sleep_row(2, 2, local(2, 1, 30), local(2, 6), 240).split(";")
+    first[9], second[9] = "", "300"
+    sleep = [SLEEP_COLUMNS, ";".join(first), ";".join(second)]
+    (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
+    query = "SELECT pieces, latency_min FROM nights"
+    assert load_export(tmp_path).execute(query).fetchall() == [(2, None)]
 
 
 DAY_OF_JAN_7 = """

@@ -1,4 +1,4 @@
-"""Tests for Downstream on made-up nights: the matching, the next day and missing rows."""
+"""Tests for Downstream on made-up nights: matching, the next day, missing rows."""
 
 import numpy as np
 import pandas as pd
@@ -10,7 +10,7 @@ from oura_explorer.downstream import ROWS, downstream, fit_row, next_day
 
 @pytest.fixture
 def made_up():
-    """150 made-up nights where stress carries over and REM lowers the next day's stress.
+    """150 made-up nights: stress carries over, and REM lowers the next day's stress.
 
     Today's stress lowers tonight's REM and carries into tomorrow, so it's a confounder.
     Every night, next-day stress = 0.6 x today's stress - 0.002 x tonight's REM (in

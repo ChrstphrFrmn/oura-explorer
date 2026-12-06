@@ -29,6 +29,7 @@ from oura_explorer.wording import (
     SHORT_HEAD,
     SHORT_TOP,
     SHORT_WHY,
+    HIDDEN,
     SHOW_BY,
     TREND_TITLE,
     UPLOAD,
@@ -40,10 +41,10 @@ from oura_explorer.wording import (
     chart_words,
     clock,
     data_range,
+    empty_list,
     list_value,
     loaded,
     missing_note,
-    short_line,
     short_sentence,
     top_value,
 )
@@ -283,20 +284,21 @@ def linked_card(export, outcome):
         st.checkbox("Advanced", key="advanced", disabled=True)
     days = RANGES[dates]
     if direction == "Upstream":
-        return direction, days, upstream_list(export, outcome, days, hide_weak)
+        return direction, days, upstream_list(export, outcome, dates, hide_weak)
     return direction, days, downstream_list(export, outcome, days, hide_weak)
 
 
-def upstream_list(export, outcome, days, hide_weak):
-    """The Upstream list: each factor's size as a bar. Returns the row picked."""
+def upstream_list(export, outcome, dates, hide_weak):
+    """The Upstream list: each factor's size as a bar. Returns the row picked, or None
+    when no row shows, and then says why."""
+    days = RANGES[dates]
     bars, _ = export.upstream(outcome, days)
     rows, missing = bar_rows(outcome, bars, hide_weak)
     if not rows:
-        count = export.summary()[0]
-        if count < MIN_NIGHTS:
-            st.html(f'<p class="body">{escape(short_line(count))}</p>')
-        else:
-            st.html('<p class="hint">No rows to show.</p>')
+        hidden = hide_weak and any(bar.get("terms") for bar in bars.values())
+        count = len(export.nights_in(days))
+        why = empty_list(count, None if days is None else dates, hidden, missing)
+        st.html(f'<p class="body">{escape(why)}</p>')
         return None
     noun, measure = LIST_NOUN[outcome], MEASURES[outcome]
     picked = bar_list(
@@ -320,10 +322,13 @@ def downstream_list(export, outcome, days, hide_weak):
     """The Downstream list: each next-day thing's size in words and how sure, most sure
     first. Returns the row picked."""
     rows, _ = downstream_wording.list_rows(export.next_day_rows(outcome, days))
+    if not rows:
+        st.html('<p class="hint">No rows to show.</p>')
+        return None
     if hide_weak:
         rows = [row for row in rows if row["label"] != "No clear link"]
     if not rows:
-        st.html('<p class="hint">No rows to show.</p>')
+        st.html(f'<p class="body">{escape(HIDDEN)}</p>')
         return None
     for row in rows:
         row["color"] = COLOR.get(row["label"])
@@ -360,7 +365,7 @@ def box_top(words):
 
 
 def box3(export, outcome, days, term):
-    """Box 3 for an Upstream row: what it found, how sure, its nights, how it compared."""
+    """Box 3 for an Upstream row: the finding, how sure, the nights, the comparison."""
     bars, breakdown = export.upstream(outcome, days)
     bar = bars[bar_of(term)]
     tested = sum(len(found.get("terms", {})) for found in bars.values())

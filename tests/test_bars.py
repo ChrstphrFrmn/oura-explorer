@@ -1,4 +1,4 @@
-"""Tests for the bars: the 15-day comparison, the yes/no rule, the labels, the demo export."""
+"""Tests for the bars: the 15-day comparison, the yes/no rule, labels and the demo."""
 
 import math
 from pathlib import Path
@@ -31,9 +31,9 @@ from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
-# REM on the demo export, minutes of REM per unit of each term and its label: with the
-# Workouts bar, workouts first in the day (Change 2 run), and without it (Change 4 run,
-# an export with no watch).
+# REM on the demo export, minutes of REM per unit of each term and its label, as found
+# before the site was built: with the workouts bar, which comes first in the day, and
+# without it, as for an export with no watch.
 REM_TERMS = {
     "last_sleep_h": (-1.79, "No clear link"),
     "weekend": (-1.71, "No clear link"),
@@ -80,7 +80,7 @@ def demo(demo_con):
 
 
 def test_the_worked_example():
-    """Four made-up nights: three pairs, none for Jul 20, and -0.3 min of REM a point."""
+    """Four made-up nights: three pairs, Jul 20 left out, -0.3 min of REM a point."""
     nights = pd.DatetimeIndex(["2026-06-28", "2026-06-30", "2026-07-02", "2026-07-20"])
     earlier, later = pairs(day_numbers(nights))
     assert list(zip(earlier, later)) == [(0, 1), (0, 2), (1, 2)]
@@ -142,7 +142,7 @@ def check_terms(terms, expected):
 
 
 def test_workouts_come_before_the_rest_of_the_day(demo):
-    """The workouts bar holds only the background; the rest of the day holds workouts."""
+    """Workouts hold only the background; the rest of the day's bars hold workouts."""
     corr = lookalikes(demo)
     assert held("hard_min", corr) == ["last_sleep_h", "weekend", "spread_min"]
     for bar in ("stress_share", "calm_share", "steps_ph", "napped", "bedtime"):
@@ -179,7 +179,8 @@ def test_demo_rem_bars_match_the_change_2_run(demo):
 
 
 def test_without_a_watch_there_is_no_workouts_bar(demo):
-    """With no hard minutes, no bar holds workouts and REM is back to the Change 4 run."""
+    """With no hard minutes, no bar holds workouts and REM's numbers are the ones found
+    without workouts."""
     result = linked_bars(demo.assign(hard_min=np.nan), "rem_min")
     assert "hard_min" not in result
     assert not any("hard_min" in bar["held"] for bar in result.values())
@@ -233,8 +234,9 @@ def test_too_few_nights_for_a_normal_bedtime_means_no_bedtime_bar(demo):
     assert bedtime_breakdown(first_nights, "rem_min") is None
 
 
-def test_demo_month_version_matches_the_change_3_run(demo):
-    """Without workouts, the month version gives the Change 3 numbers for two REM bars."""
+def test_demo_month_version_matches_the_earlier_run(demo):
+    """Without workouts, comparing nights within calendar months gives the numbers found
+    when that was the way, for two REM bars."""
     without = demo.assign(hard_min=np.nan)
     bars = linked_bars(without, "rem_min", compare="same month")
     later = bars["bedtime"]["terms"]["later"]
@@ -272,7 +274,7 @@ def test_no_time_limit_is_one_regression_without_time_control():
 
 
 def test_every_way_marks_labels_that_change(demo):
-    """REM's later side is strong every way; workouts is only strong with no time limit."""
+    """REM's later side is strong every way; workouts only with no time limit."""
     ways = every_way(demo, "rem_min")
     later = ways["later"]
     assert later["steady"]
@@ -287,7 +289,9 @@ def test_every_way_marks_labels_that_change(demo):
 # clock, averaged as hours after noon (like bed_h).
 CLOCK_BEFORE_BED = """
     WITH readings AS (
-        SELECT n.night, h.taken_at + (n.start_local - CAST(n.start_at AS TIMESTAMP)) AS seen
+        SELECT
+            n.night,
+            h.taken_at + (n.start_local - CAST(n.start_at AS TIMESTAMP)) AS seen
         FROM nights AS n
         JOIN heart_rate AS h
             ON h.source = 'awake'
@@ -302,7 +306,7 @@ CLOCK_BEFORE_BED = """
 
 
 def flagged(frame, columns, draws=200):
-    """Share of made-up sleep draws in which the before-bed heart-rate bar shows p < .05.
+    """Share of made-up sleep draws where the before-bed heart-rate bar shows p < .05.
 
     The made-up sleep only gets shorter with a later clock bedtime (24 minutes an hour),
     plus noise, so any link with before-bed heart rate is a false alarm.

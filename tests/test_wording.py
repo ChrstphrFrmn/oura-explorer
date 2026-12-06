@@ -10,12 +10,15 @@ from oura_explorer.bars import bedtime_breakdown, linked_bars, nightly_frame
 from oura_explorer.load import load_export
 from oura_explorer.wording import (
     BEFORE_BED_LINE,
+    FACTORS,
     OVERLAP_NOTE,
     bar_of,
     box,
     chart_words,
     clock,
+    compared,
     data_range,
+    empty_list,
     loaded,
     missing_note,
     ranged,
@@ -69,13 +72,14 @@ def test_rem_later_box(demo):
         "14 factors tested."
     )
     assert words.range == (
-        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 nights)."
+        "A 95% CI puts the range between 3.0 and 7.5 minutes less (based on 240 "
+        "nights)."
     )
     assert words.split == (
         "Going to bed an hour later is also associated with roughly 20 minutes less "
         "sleep. A night that much shorter has roughly 4.1 minutes less REM anyway. The "
-        "remaining 1.1 minutes could be the late bedtime itself, or nothing (its 95% CI "
-        "includes zero)."
+        "remaining 1.1 minutes could be the late bedtime itself, or nothing (its 95% "
+        "CI includes zero)."
     )
     assert words.compared.endswith(
         "8 factors that come before bedtime, to keep them from explaining the "
@@ -169,6 +173,23 @@ def test_stress_before_bed_on_hrv_gets_both_notes(demo):
     )
 
 
+def test_the_bedtime_line_shows_only_when_bedtime_is_taken_into_account():
+    """A before-bed row says why bedtime is on its list only when bedtime is on it."""
+    with_bedtime = compared("bb_stress", ["last_sleep_h", "bedtime", "hours_awake"])
+    assert with_bedtime.endswith(BEFORE_BED_LINE)
+    assert BEFORE_BED_LINE not in compared("bb_stress", ["last_sleep_h", "hours_awake"])
+
+
+def test_the_evening_nap_line_matches_how_naps_are_counted():
+    """The midpoint in the last 3 hours before the normal bedtime or later, and the nap
+    over before bed."""
+    assert FACTORS["evening_nap"].line == (
+        "A nap counts here if it lasted at least 10 minutes, its midpoint fell in the "
+        "last 3 hours before your normal bedtime or later, and it ended before you "
+        "went to bed."
+    )
+
+
 def test_other_look_alikes_get_the_same_line():
     """Another person's pairs: a pair that moves in opposite ways, the earlier row,
     the bedtime as a partner, and three at once."""
@@ -231,6 +252,25 @@ def test_a_short_export_says_why_nothing_shows():
     )
     assert short_sentence(45, date(2026, 8, 16), date(2026, 9, 29)) == (
         "Your export has 45 nights, Aug 16 to Sep 29, 2026."
+    )
+
+
+def test_an_empty_list_says_why():
+    """Hide weak links hid every row; the date range is short; or no row has a result,
+    with the reasons from under the list."""
+    reasons = ["Workouts: not enough data (45 of the 60 nights it needs)."]
+    assert empty_list(90, "Last 3 months", True, reasons) == (
+        "Hide weak links hid every row: none has strong or some evidence in this date "
+        "range."
+    )
+    assert empty_list(50, "Last 3 months", False, reasons) == (
+        "The last 3 months have 50 nights. Every row needs at least 60, so none has a "
+        "result yet."
+    )
+    assert empty_list(45, None, False, reasons) == short_line(45)
+    assert empty_list(90, "Last 3 months", False, reasons) == (
+        "No row has a result in this date range yet. Workouts: not enough data (45 of "
+        "the 60 nights it needs)."
     )
 
 

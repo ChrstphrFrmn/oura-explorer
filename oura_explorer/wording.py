@@ -1,8 +1,8 @@
-"""What box 3 says about an Upstream row: fixed sentences filled in with the engine's numbers.
+"""What box 3 says about an Upstream row: templates filled in with the engine's numbers.
 
 No AI writes these words. Each line is a template, and simple rules on the numbers pick
-between versions, such as a different sentence when there's no clear link. So one line has
-to read right for every factor and every sleep measure, in both directions.
+between versions, such as a different sentence when there's no clear link. So one line
+has to read right for every factor and every sleep measure, in both directions.
 """
 
 import math
@@ -239,8 +239,9 @@ FACTORS = {
     ),
     "evening_nap": Factor(
         "Evening nap",
-        "A nap counts here if it lasted at least 10 minutes and its midpoint was "
-        "within 3 hours of your normal bedtime.",
+        "A nap counts here if it lasted at least 10 minutes, its midpoint fell in the "
+        "last 3 hours before your normal bedtime or later, and it ended before you "
+        "went to bed.",
         "Nights after an evening nap",
         "Evening naps have no clear link with your {name}.",
         "after an evening nap",
@@ -391,7 +392,7 @@ def clock(hours_after_noon):
 
 
 def direction(measure, x):
-    """The measure's direction word for a size: 'more' or 'less', 'higher' or 'lower'."""
+    """The direction word for a size: 'more' or 'less', 'higher' or 'lower'."""
     return measure.up if x > 0 else measure.down
 
 
@@ -504,7 +505,7 @@ def compared(term, held_bars):
             f"factor{'' if one else 's'}{when}, to keep {'it' if one else 'them'} from "
             f"explaining the difference: {listed([held_name(b) for b in held_bars])}."
         )
-    if term in BEFORE_BED:
+    if term in BEFORE_BED and "bedtime" in held_bars:
         text.append(BEFORE_BED_LINE)
     return " ".join(text)
 
@@ -767,7 +768,7 @@ WEEKDAY_VERDICT = {
     True: "Some nights of the week stand out clearly.",
     False: "No night of the week stands out clearly.",
 }
-# The list: under it on both sides, what its two ends mean, and each row's number's unit.
+# The list: under it on both sides, what its two ends mean, and each row's unit.
 FOOTNOTE = "These are links, not proof of cause."
 # After a row that overlaps another (a look-alike), and what the legend calls it.
 PAIR_MARK = "↔"
@@ -880,6 +881,12 @@ WITHOUT = {
     "dailysleep.csv": "no sleep scores, so sleep score isn't in the menu",
     "importedheartrate.csv": "no watch heart rate, so there's no workouts row",
 }
+# When the list has no rows (okayed Dec 6).
+HIDDEN = (
+    "Hide weak links hid every row: none has strong or some evidence in this date "
+    "range."
+)
+NO_RESULT = "No row has a result in this date range yet."
 SHORT_HEAD = "Not enough data yet"
 SHORT_WHY = (
     f"A row needs at least {MIN_NIGHTS} nights that have everything it's compared on, "
@@ -934,12 +941,25 @@ def loaded(count, first, last, files):
     return lines
 
 
-def short_line(count):
-    """The list's line when the export has too few nights for any row."""
+def short_line(count, dates=None):
+    """The list's line when the export, or the date range picked (dates, such as 'Last 3
+    months'), has too few nights for any row."""
+    whose = "Your export has" if dates is None else f"The {dates.lower()} have"
     return (
-        f"Your export has {nights(count)}. Every row needs at least {MIN_NIGHTS}, so "
-        "none has a result yet."
+        f"{whose} {nights(count)}. Every row needs at least {MIN_NIGHTS}, so none has "
+        "a result yet."
     )
+
+
+def empty_list(count, dates, hidden, missing):
+    """What the Upstream list says instead of rows: that Hide weak links hid them all,
+    that the date range (count nights; dates as for short_line) is too short, or that
+    no row has a result, with each row's reason (missing)."""
+    if hidden:
+        return HIDDEN
+    if count < MIN_NIGHTS:
+        return short_line(count, dates)
+    return " ".join([NO_RESULT, *missing])
 
 
 def short_sentence(count, first, last):

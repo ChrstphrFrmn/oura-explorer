@@ -28,7 +28,8 @@ Z = NormalDist().inv_cdf(0.975)
 
 
 class Bar(NamedTuple):
-    """A bar's label, its unit and what one unit means, its stage, and its columns.
+    """A bar's unit (how much of its factor box 3 talks about), its stage, whether it's
+    yes/no, and its columns.
 
     Stages, in the order things happen: 0 background, 1 workouts, 2 the rest of the
     day, 3 bedtime, 4 the last hours before bed. Workouts come before the rest of the
@@ -36,75 +37,27 @@ class Bar(NamedTuple):
     steps, and lead to a nap, so the workouts bar doesn't hold those the same.
     """
 
-    label: str
     unit: float
-    per: str
     stage: int
     yes_no: bool
     terms: tuple[str, ...]
 
 
 BARS = {
-    "last_sleep_h": Bar(
-        "Previous night's sleep",
-        1.0,
-        "per hour more sleep",
-        0,
-        False,
-        ("last_sleep_h",),
-    ),
-    "weekend": Bar(
-        "Weekday or weekend", 1.0, "weekend vs weekday", 0, True, ("weekend",)
-    ),
-    "spread_min": Bar(
-        "Bedtime regularity", 30.0, "per 30 min more spread", 0, False, ("spread_min",)
-    ),
-    "hard_min": Bar(
-        "Workouts", 15.0, "per 15 more hard minutes", 1, False, ("hard_min",)
-    ),
-    "stress_share": Bar(
-        "Daytime stress",
-        0.1,
-        "per 10 points more of the readings",
-        2,
-        False,
-        ("stress_share",),
-    ),
-    "calm_share": Bar(
-        "Calm time",
-        0.1,
-        "per 10 points more of the readings",
-        2,
-        False,
-        ("calm_share",),
-    ),
-    "steps_ph": Bar(
-        "Steps", 100.0, "per 100 more steps an hour", 2, False, ("steps_ph",)
-    ),
-    "napped": Bar("Daytime naps", 1.0, "nap day vs not", 2, True, ("napped",)),
-    "bedtime": Bar(
-        "Earlier or later than normal", 1.0, "per hour", 3, False, ("earlier", "later")
-    ),
-    "hours_awake": Bar(
-        "Hours awake", 1.0, "per hour more awake", 3, False, ("hours_awake",)
-    ),
-    "bb_stress": Bar(
-        "Stress before bed",
-        0.25,
-        "per 25 points more of the readings",
-        4,
-        False,
-        ("bb_stress",),
-    ),
-    "bb_hr": Bar(
-        "Heart rate before bed", 5.0, "per 5 bpm higher", 4, False, ("bb_hr",)
-    ),
-    "bb_steps_k": Bar(
-        "Steps before bed", 0.5, "per 500 steps", 4, False, ("bb_steps_k",)
-    ),
-    "evening_nap": Bar(
-        "Evening nap", 1.0, "evening nap vs not", 4, True, ("evening_nap",)
-    ),
+    "last_sleep_h": Bar(1.0, 0, False, ("last_sleep_h",)),  # an hour more sleep
+    "weekend": Bar(1.0, 0, True, ("weekend",)),
+    "spread_min": Bar(30.0, 0, False, ("spread_min",)),  # 30 minutes more spread
+    "hard_min": Bar(15.0, 1, False, ("hard_min",)),  # 15 more hard minutes
+    "stress_share": Bar(0.1, 2, False, ("stress_share",)),  # 10 points more
+    "calm_share": Bar(0.1, 2, False, ("calm_share",)),  # 10 points more
+    "steps_ph": Bar(100.0, 2, False, ("steps_ph",)),  # 100 more steps an hour
+    "napped": Bar(1.0, 2, True, ("napped",)),
+    "bedtime": Bar(1.0, 3, False, ("earlier", "later")),  # an hour
+    "hours_awake": Bar(1.0, 3, False, ("hours_awake",)),  # an hour more awake
+    "bb_stress": Bar(0.25, 4, False, ("bb_stress",)),  # 25 points more
+    "bb_hr": Bar(5.0, 4, False, ("bb_hr",)),  # 5 bpm higher
+    "bb_steps_k": Bar(0.5, 4, False, ("bb_steps_k",)),  # 500 steps more
+    "evening_nap": Bar(1.0, 4, True, ("evening_nap",)),
 }
 # The bedtime bar has two sides. Look-alikes are judged on the signed distance from
 # normal, and a later bar that holds it the same is matched on both sides and on the
@@ -114,14 +67,14 @@ MATCHED_AS = {"bedtime": ("earlier", "later", "bed_h")}
 
 
 def nightly_frame(con):
-    """The nightly table, one row per night in date order, indexed by the night's date."""
+    """The nightly table, one row per night in date order, indexed by date."""
     query = "SELECT * FROM nightly ORDER BY night"
     frame = pd.DataFrame(con.execute(query).fetchnumpy())
     return frame.set_index(pd.DatetimeIndex(frame.pop("night")))
 
 
 def day_numbers(dates):
-    """Calendar day numbers of the nights' dates, for how many days apart two nights are."""
+    """Calendar day numbers of the nights' dates, to count the days between nights."""
     return dates.values.astype("datetime64[D]").astype(np.int64)
 
 
@@ -147,7 +100,7 @@ def in_a_pair(dates, window=WINDOW):
 
 
 def newey_west(scores, lags=LAGS):
-    """Newey-West (Bartlett) sum of the score rows' outer products, rows in date order."""
+    """Newey-West (Bartlett) sum of the outer products of score rows in date order."""
     total = scores.T @ scores
     for lag in range(1, lags + 1):
         cross = scores[lag:].T @ scores[:-lag]
@@ -156,7 +109,7 @@ def newey_west(scores, lags=LAGS):
 
 
 def fit_window(y, X, days, window=WINDOW):
-    """Compare nights at most `window` days apart: one slope per column of X, through zero.
+    """Compare nights up to `window` days apart: a slope through zero per column of X.
 
     Fits every pair's changes (later night minus earlier). With window=math.inf every
     two nights are a pair, which gives the same slopes as one regression with no time
@@ -204,7 +157,7 @@ def fit_month(y, X, months):
 
 
 def paired_yes_nights(x, days, window=WINDOW):
-    """How many yes nights can each be paired with a different no night `window` days away.
+    """How many yes nights can each get their own no night up to `window` days away.
 
     Going through the yes nights in date order and giving each the earliest free no
     night within reach pairs as many as possible.
@@ -221,7 +174,7 @@ def paired_yes_nights(x, days, window=WINDOW):
 
 
 def paired_within_months(x, months):
-    """How many yes nights can each be paired with a different no night in their month."""
+    """How many yes nights can each get their own no night in the same month."""
     table = pd.crosstab(months, x)
     return 0 if table.shape[1] < 2 else int(table.min(axis=1).sum())
 
@@ -277,8 +230,8 @@ def lookalikes_in(nightly, everything):
     """The look-alikes for some of a person's nights, decided once from all of them.
 
     Which bars are look-alikes is worked out from every night (everything) and reused
-    for any date range (Change 5), so a range can't flip a pair near the cutoff. Only
-    the bars whose columns vary in nightly are kept.
+    for any date range, so a range can't flip a pair near the cutoff. Only the bars
+    whose columns vary in nightly are kept.
     """
     here = lookalikes(nightly).index
     full = lookalikes(everything)
@@ -287,7 +240,8 @@ def lookalikes_in(nightly, everything):
 
 
 def held(bar, corr):
-    """The bars a bar is matched on: earlier stages, and same-stage bars that aren't look-alikes."""
+    """The bars a bar is matched on: those from earlier stages, and those from its own
+    stage that aren't its look-alikes."""
     stage = BARS[bar].stage
     return [
         other
@@ -301,7 +255,8 @@ def held(bar, corr):
 
 
 def partners(bar, corr):
-    """A bar's look-alikes, which it isn't matched on, with how each moves with it (r)."""
+    """A bar's look-alikes, which it isn't matched on, with how each moves with it (the
+    correlation r)."""
     return {
         other: float(corr.loc[bar, other])
         for other in corr.index
@@ -426,7 +381,7 @@ def linked_bars(nightly, outcome, compare=MAIN, corr=None):
 
 
 def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
-    """Split each side of the bedtime bar into the part through time asleep and the rest.
+    """Split each side of the bedtime bar: the part through time asleep, and the rest.
 
     Going to bed later than normal usually means a shorter night, and a shorter night
     changes most sleep measures. Each side of the bar (per hour earlier, per hour later)
@@ -454,7 +409,6 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     rest, rest_se = way.fit(y, np.column_stack([X, asleep / 60]), place)
     return {
         "nights": len(nights),
-        "per_hour_asleep": estimate(rest[-1], rest_se[-1]),
         "sides": {
             side: {
                 "total": estimate(total[k], total_se[k]),
@@ -468,7 +422,7 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
 
 
 def every_way(nightly, outcome):
-    """Each bar's terms worked out every way, and whether the label is the same each way.
+    """Each bar's terms worked out every way, and whether each label stays the same.
 
     The page's labels come from the 15-day comparison. The Advanced view shows the
     other ways beside it and marks a term whose label isn't the same every way.

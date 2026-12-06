@@ -4,7 +4,6 @@ INSERT INTO sleep_periods
 SELECT
     id,
     CAST(day AS DATE),
-    type,
     CAST(bedtime_start AS TIMESTAMPTZ),
     CAST(bedtime_end AS TIMESTAMPTZ),
     strptime(left(bedtime_start, 19), '%Y-%m-%dT%H:%M:%S'),
@@ -14,7 +13,6 @@ SELECT
     CAST(rem_sleep_duration AS DOUBLE) / 60,
     CAST(deep_sleep_duration AS DOUBLE) / 60,
     CAST(latency AS DOUBLE) / 60,
-    CAST(efficiency AS DOUBLE),
     CAST(average_hrv AS DOUBLE),
     CAST(average_heart_rate AS DOUBLE),
     CAST(lowest_heart_rate AS DOUBLE)

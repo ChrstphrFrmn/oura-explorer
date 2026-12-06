@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 from oura_explorer.export import Export
 from oura_explorer.load import folder_files
-from oura_explorer.wording import MEASURES, SHORT_HEAD, short_line
+from oura_explorer.wording import HIDDEN, MEASURES, SHORT_HEAD, short_line
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -107,6 +107,17 @@ def test_shorter_date_ranges_draw(app, direction, dates):
     assert box_html(app)
 
 
+def test_hide_weak_links_says_when_it_hid_every_row():
+    """Sleep efficiency over the last 6 months has no clear link on any row."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["outcome"] = "efficiency"
+    app.session_state["dates"] = "Last 6 months"
+    app.session_state["hide_weak"] = True
+    app.run()
+    assert not app.exception
+    assert HIDDEN in " ".join(html.proto.body for html in app.get("html"))
+
+
 @pytest.mark.parametrize("by", ["By month", "By day of week", "By week"])
 def test_every_way_to_show_the_averages_draws(app, by):
     """The top card's chart by week, month or day of week."""
@@ -123,7 +134,8 @@ def test_the_header_shows_a_logo_when_there_is_one(tmp_path, monkeypatch):
     assert page.brand_name() == "<b>Oura Explorer</b>"
     (tmp_path / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
     assert page.brand_name() == (
-        '<img class="logo" src="data:image/png;base64,iVBORw0KGgo=" alt="Oura Explorer">'
+        '<img class="logo" src="data:image/png;base64,iVBORw0KGgo=" '
+        'alt="Oura Explorer">'
     )
 
 
