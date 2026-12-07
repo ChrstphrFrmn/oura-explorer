@@ -2,8 +2,10 @@
 opens that row in box 3.
 
 A small Streamlit component: Python hands it the rows and the row to highlight, and it
-remembers the row clicked last. Upstream rows draw a bar for their size; Downstream rows
-say it in words, with how sure in a column of its own.
+remembers the row clicked last. Every click, even on the row already open, also fires a
+one-off "click" that Python can act on (the Advanced window opens on it). Upstream rows
+draw a bar for their size; Downstream rows say it in words, with how sure in a column
+of its own.
 """
 
 import streamlit as st
@@ -82,7 +84,7 @@ function wordCells(row) {
 }
 
 export default function (component) {
-  const { data, parentElement, setStateValue } = component;
+  const { data, parentElement, setStateValue, setTriggerValue } = component;
   let list = parentElement.querySelector(".list");
   if (!list) {
     list = document.createElement("div");
@@ -113,6 +115,7 @@ export default function (component) {
       button.classList.add("on");
       button.setAttribute("aria-pressed", true);
       setStateValue("row", row.id);
+      setTriggerValue("click", row.id);
     });
     return button;
   });
@@ -123,9 +126,10 @@ export default function (component) {
 _list = st.components.v2.component("oura_explorer.linked_list", css=CSS, js=JS)
 
 
-def _picked(data, key):
+def _picked(data, key, on_click):
     """Draw the list with the picked row highlighted, and return that row's id: the row
-    clicked last if it's still in the list, else the first row.
+    clicked last if it's still in the list, else the first row. on_click is called on
+    every click, before the page redraws.
 
     The pick is worked out before the list is drawn, so the highlight and box 3 always
     show the same row, even when a new date range or Hide weak links changes the rows.
@@ -133,11 +137,16 @@ def _picked(data, key):
     shown = [row["id"] for row in data["rows"]]
     clicked = (st.session_state.get(key) or {}).get("row")
     picked = clicked if clicked in shown else shown[0]
-    _list(data=data | {"selected": picked}, key=key, on_row_change=lambda: None)
+    _list(
+        data=data | {"selected": picked},
+        key=key,
+        on_row_change=lambda: None,
+        on_click_change=on_click,
+    )
     return picked
 
 
-def bar_list(rows, less, more, key):
+def bar_list(rows, less, more, key, on_click=lambda: None):
     """The Upstream list: each factor's size as a bar.
 
     rows: dicts with the row's id, name, per (its unit), value (the size as text),
@@ -145,10 +154,10 @@ def bar_list(rows, less, more, key):
     after a row that overlaps another, or empty). less and more label the two ends
     of the bar track. Returns the row picked (see _picked).
     """
-    return _picked({"rows": rows, "less": less, "more": more}, key)
+    return _picked({"rows": rows, "less": less, "more": more}, key, on_click)
 
 
-def word_list(rows, heads, key):
+def word_list(rows, heads, key, on_click=lambda: None):
     """The Downstream list: each next-day thing's size in words, and how sure.
 
     rows: dicts with the row's id, name, value (the size in words), label and color (the
@@ -156,4 +165,4 @@ def word_list(rows, heads, key):
     grey value). heads are the three column titles. Returns the row picked (see
     _picked).
     """
-    return _picked({"rows": rows, "heads": heads}, key)
+    return _picked({"rows": rows, "heads": heads}, key, on_click)

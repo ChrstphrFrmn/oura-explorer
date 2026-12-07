@@ -115,3 +115,34 @@
 .loaded { background: #F4F5F7; color: #161B26; }
 .loaded b { font-weight: 600; }
 .not-read { background: #FBEDEA; color: #9A2B1F; }
+
+/* The Advanced window (#9, his pick: B, a window over page 1): one row's label every
+way of comparing nights, then the regression behind it. */
+.adv { display: flex; flex-direction: column; gap: 8px; }
+.adv h3 { margin: 4px 0 0; font: 700 15px "Space Grotesk", Inter, sans-serif; }
+.adv table {
+  border-collapse: collapse; width: 100%; font-size: 12px; line-height: 1.35;
+}
+.adv th {
+  text-align: left; font-weight: 600; color: #545C6B; white-space: nowrap;
+  padding: 3px 6px; border-bottom: 1px solid #E3E6EC;
+}
+.adv td { padding: 2px 6px; border-bottom: 1px solid #F1F3F7; white-space: nowrap; }
+.adv .lines td:first-child { white-space: normal; }
+.adv .num { text-align: right; }
+.adv tr.own td { font-weight: 600; background: #F4F5FD; }
+.adv td small { margin-left: 4px; font-size: 11px; font-weight: 400; color: #6B7280; }
+.adv .ways i {
+  display: inline-block; width: 9px; height: 9px; margin-right: 6px;
+  border-radius: 50%; box-sizing: border-box;
+}
+.adv .foot { margin: 0; font-size: 11.5px; line-height: 1.45; color: #545C6B; }
+.adv .foot b { font-weight: 600; color: #161B26; }
+/* A window taller than the screen keeps its title and × in place; only its tables
+scroll (his rule: only the box that holds more than fits scrolls). */
+[data-testid="stDialog"] section[role="dialog"]:has(.adv) {
+  display: flex; flex-direction: column; max-height: calc(100vh - 48px);
+}
+[data-testid="stDialog"] section[role="dialog"]:has(.adv) > div:last-child {
+  min-height: 0; overflow-y: auto;
+}

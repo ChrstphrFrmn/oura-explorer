@@ -6,9 +6,12 @@ import json
 import re
 from pathlib import Path
 
+from html import escape
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from oura_explorer.advanced_wording import MARK, NO_RESULT, NO_TABLE
 from oura_explorer.export import Export
 from oura_explorer.load import folder_files
 from oura_explorer.wording import HIDDEN, MEASURES, SHORT_HEAD, short_line
@@ -198,3 +201,90 @@ def test_an_upload_of_one_or_three_nights_still_draws(since):
     app.session_state["uploaded"] = uploaded(since, skip=sleep_only)
     app.run()
     assert not app.exception
+
+
+def advanced_html(app):
+    """What the Advanced window drew, if it's open: one part with both tables."""
+    return [h.proto.body for h in app.get("html") if 'class="adv"' in h.proto.body]
+
+
+def list_rows(app):
+    """The rows the list shows, names and marks as drawn."""
+    return json.loads(app.get("bidi_component")[0].proto.json)["rows"]
+
+
+def marks_match(rows, ways):
+    """Whether exactly the rows whose link depends on the comparison carry the mark."""
+    marked = [row["name"].endswith(MARK) for row in rows]
+    return marked == [not ways[row["id"]]["steady"] for row in rows]
+
+
+def test_ticking_advanced_marks_the_list_and_opens_the_window():
+    """HRV over the last 6 months, Hours awake open: ticking Advanced marks the rows
+    whose link depends on the comparison and opens the window on Hours awake, every
+    way and then the regression. Page 1 stays drawn underneath."""
+    app = AppTest.from_file("../app.py", default_timeout=180)
+    app.session_state["rows-average_hrv"] = {"row": "hours_awake"}
+    app.run()
+    app.selectbox(key="outcome").select("average_hrv").run()
+    app.selectbox(key="dates").select("Last 6 months").run()
+    app.checkbox(key="advanced").check().run()
+    assert not app.exception
+    (window,) = advanced_html(app)
+    assert "HRV · Upstream · Last 6 months" in window
+    assert "Every way of comparing nights" in window
+    assert "<tr class=own><td>Hours awake" in window
+    assert picked(app) == ("hours_awake", "Hours awake")
+    ways = Export.from_folder(DEMO_EXPORT).ways("average_hrv", 183)  # Last 6 months
+    assert marks_match(list_rows(app), ways)
+
+
+def test_the_window_opens_only_on_a_tick_or_a_click():
+    """Once closed, the window stays shut while other things change; a click on a row
+    opens it again on that row; unticking takes the marks away."""
+    app = AppTest.from_file("../app.py", default_timeout=180)
+    app.run()
+    app.checkbox(key="advanced").check().run()
+    assert advanced_html(app)
+    app.selectbox(key="show_by").select("By month").run()  # neither a tick nor a click
+    assert not advanced_html(app)
+    app.session_state["rows-rem_min"] = {"row": "hard_min"}
+    app.session_state["window"] = True  # what a click on a row leaves (open_window)
+    app.run()
+    (window,) = advanced_html(app)
+    assert "<tr class=own><td>Workouts" in window
+    app.checkbox(key="advanced").uncheck().run()
+    assert not advanced_html(app)
+    assert not any(MARK in row["name"] for row in list_rows(app))
+
+
+def test_advanced_works_on_downstream_too():
+    """On Downstream, Advanced marks the Downstream list and opens the window on its
+    open row, with the sleep measure's line first (his call, Dec 7: Downstream back
+    in)."""
+    app = AppTest.from_file("../app.py", default_timeout=180)
+    app.session_state["direction"] = "Downstream"
+    app.run()
+    app.checkbox(key="advanced").check().run()
+    assert not app.exception
+    (window,) = advanced_html(app)
+    assert "REM sleep · Downstream · All your data" in window
+    assert "<tr class=own><td>REM that night" in window
+    assert picked(app) == ("napped", "Daytime nap the next day")
+    ways = Export.from_folder(DEMO_EXPORT).next_day_ways("rem_min", None)
+    assert marks_match(list_rows(app), ways)
+
+
+def test_a_row_without_a_result_says_so_in_its_window():
+    """The evening nap row has too few nights: its window shows every way, all without
+    a result, and says there's no regression behind it."""
+    app = AppTest.from_file("../app.py", default_timeout=180)
+    app.session_state["direction"] = "Downstream"
+    app.session_state["next-rem_min"] = {"row": "evening_nap"}
+    app.session_state["advanced"] = True
+    app.session_state["window"] = True
+    app.run()
+    assert not app.exception
+    (window,) = advanced_html(app)
+    assert escape(NO_TABLE) in window
+    assert window.count(NO_RESULT) == 5
