@@ -16,6 +16,8 @@ import pandas as pd
 
 from oura_explorer.bars import (
     BARS,
+    COMPARISONS,
+    MAIN,
     MATCHED_AS,
     MIN_NIGHTS,
     MIN_PAIRED_YES,
@@ -25,8 +27,7 @@ from oura_explorer.bars import (
     in_a_pair,
     label,
     lookalikes,
-    near,
-    paired_yes_nights,
+    steady,
 )
 
 # How much more of each sleep measure a Downstream row is "per": a round number close
@@ -102,19 +103,36 @@ def row_nights(nightly, outcome, column, matched):
     return frame[in_pair], frame.index[~in_pair]
 
 
-def fit_row(nightly, outcome, column, matched):
+def row_design(nights, compare=MAIN):
+    """The fit behind a row on its nights (from row_nights): its columns, which are the
+    sleep measure and then what it's matched on, and the Design comparing them the
+    compare way. Raises LinAlgError when the columns change together."""
+    way = COMPARISONS[compare]
+    columns = nights.drop(columns="next")
+    reach = way.reach(way.place(nights.index))
+    return columns, Design(columns.to_numpy(float), reach, day_numbers(nights.index))
+
+
+def row_name(outcome, column, compare=MAIN):
+    """What a row's made-up next-day values are named after: the page's own name for
+    the 15-day comparison, so its odds never move, with the way added for the others."""
+    name = f"{outcome} next day {column}"
+    return name if compare == MAIN else f"{name} {compare}"
+
+
+def fit_row(nightly, outcome, column, matched, compare=MAIN):
     """One row: the nights behind it and, if there are enough, its estimate.
 
-    A yes/no row also counts its nights followed by a yes, and own_held says whether
-    the row's own value that night is among what it's matched on. With enough nights, a
+    compare names one of COMPARISONS; every way uses the same nights (row_nights). A
+    yes/no row also counts its nights followed by a yes, and own_held says whether the
+    row's own value that night is among what it's matched on. With enough nights, a
     row whose sleep measure doesn't change between the nights compared gets no
     estimate, and one whose columns change together so that nothing can be told apart
-    is marked tied. The odds' made-up outcomes are named after the sleep measure and
-    the row.
+    is marked tied. The odds' made-up outcomes are named after the sleep measure, the
+    row and the way (row_name).
     """
-    row = ROWS[column]
+    row, way = ROWS[column], COMPARISONS[compare]
     nights, lost = row_nights(nightly, outcome, column, matched)
-    days = day_numbers(nights.index)
     result = {
         "nights": len(nights),
         "lost": [f"{night:%Y-%m-%d}" for night in lost],
@@ -123,33 +141,33 @@ def fit_row(nightly, outcome, column, matched):
     enough = len(nights) >= MIN_NIGHTS
     if row.yes_no:
         result["yes"] = int((nights["next"] == 1).sum())
-        result["paired_yes"] = paired_yes_nights(nights["next"].to_numpy(), days)
+        place = way.place(nights.index)
+        result["paired_yes"] = way.paired_yes(nights["next"].to_numpy(), place)
         enough = enough and result["paired_yes"] >= MIN_PAIRED_YES
     if enough:
-        X = nights.drop(columns="next").to_numpy(float)
         y = nights["next"].to_numpy(float) * row.shown
         try:
-            design = Design(X, near(days), days)
+            _, design = row_design(nights, compare)
         except np.linalg.LinAlgError:
             result["tied"] = True
         else:
-            found = design.estimate(0, y, f"{outcome} next day {column}")
+            found = design.estimate(0, y, row_name(outcome, column, compare))
             if found is not None:
                 result["estimate"] = found
     return result
 
 
-def downstream(nightly, outcome):
+def downstream(nightly, outcome, compare=MAIN):
     """Every Downstream row for one sleep measure, labelled together.
 
     Labels use Benjamini-Hochberg across the rows, as for the bars. A row whose
     next-day thing this export doesn't have (workouts without a watch) is left out;
     a row with too few nights, or a nap row with too few nights to pair, gets no
-    estimate: not enough data.
+    estimate: not enough data. compare names one of COMPARISONS; the page uses MAIN.
     """
     matched = matched_columns(nightly)
     rows = {
-        column: fit_row(nightly, outcome, column, matched)
+        column: fit_row(nightly, outcome, column, matched, compare)
         for column in ROWS
         if nightly[column].nunique() > 1
     }
@@ -157,3 +175,21 @@ def downstream(nightly, outcome):
     for result, q in zip(tested, benjamini_hochberg([r["p"] for r in tested])):
         result["q"], result["label"] = float(q), label(q, result["p"])
     return rows
+
+
+def next_day_every_way(nightly, outcome, known=None):
+    """Each row worked out every way of comparing nights, and whether its link holds
+    (bars.steady), as bars.every_way does for the Upstream list. known holds lists
+    already worked out, by way, such as the page's own."""
+    known = known or {}
+    ways = {
+        way: known[way] if way in known else downstream(nightly, outcome, way)
+        for way in COMPARISONS
+    }
+    result = {}
+    for column in ways[MAIN]:
+        found = {
+            way: rows.get(column, {}).get("estimate") for way, rows in ways.items()
+        }
+        result[column] = {"ways": found, "steady": steady(found)}
+    return result

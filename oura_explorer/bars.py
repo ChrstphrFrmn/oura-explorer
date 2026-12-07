@@ -521,6 +521,18 @@ def bar_nights(nightly, outcome, bar, corr):
     return usable[in_pair], usable.index[~in_pair]
 
 
+def bar_design(nights, bar, corr, compare=MAIN):
+    """The fit behind a bar on its nights (from bar_nights): its columns, which are the
+    bar's terms in its steps and then what it's matched on, and the Design comparing
+    them the compare way. Raises LinAlgError when the columns change together."""
+    spec, way = BARS[bar], COMPARISONS[compare]
+    columns = pd.concat(
+        [nights[list(spec.terms)] / spec.unit, nights[held_columns(bar, corr)]], axis=1
+    )
+    reach = way.reach(way.place(nights.index))
+    return columns, Design(columns.to_numpy(float), reach, day_numbers(nights.index))
+
+
 def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     """One bar: what it's matched on, the nights behind it and, if enough, its terms.
 
@@ -534,9 +546,8 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     outcomes (Design.estimate), named after the sleep measure, the term and the way.
     """
     spec, way = BARS[bar], COMPARISONS[compare]
-    terms, matched = list(spec.terms), held_columns(bar, corr)
+    terms = list(spec.terms)
     nights, lost = bar_nights(nightly, outcome, bar, corr)
-    place = way.place(nights.index)
     result = {
         "held": held(bar, corr),
         "partners": partners(bar, corr),
@@ -546,15 +557,13 @@ def fit_bar(nightly, outcome, bar, corr, compare=MAIN):
     enough = len(nights) >= MIN_NIGHTS
     if spec.yes_no:
         result["yes"] = int((nights[terms[0]] == 1).sum())
+        place = way.place(nights.index)
         result["paired_yes"] = way.paired_yes(nights[terms[0]].to_numpy(), place)
         enough = enough and result["paired_yes"] >= MIN_PAIRED_YES
     if enough:
         y = nights[outcome].to_numpy(float)
-        X = pd.concat([nights[terms] / spec.unit, nights[matched]], axis=1)
         try:
-            design = Design(
-                X.to_numpy(float), way.reach(place), day_numbers(nights.index)
-            )
+            _, design = bar_design(nights, bar, corr, compare)
         except np.linalg.LinAlgError:
             result["tied"] = True
         else:
@@ -579,6 +588,10 @@ def benjamini_hochberg(p):
     ranked = p[order] * len(order) / np.arange(1, len(order) + 1)
     q[order] = np.minimum(np.minimum.accumulate(ranked[::-1])[::-1], 1)
     return q
+
+
+# The labels that say there's a link.
+LINKS = ("Strong evidence", "Some evidence")
 
 
 def label(q, p):
@@ -647,21 +660,33 @@ def bedtime_breakdown(nightly, outcome, compare=MAIN, corr=None):
     return {"nights": len(nights), "sides": split}
 
 
-def every_way(nightly, outcome):
-    """Each bar's terms worked out every way, and whether each label stays the same.
+def steady(found):
+    """Whether results worked out several ways agree on whether there's a link: all a
+    link (some or strong evidence) or all no clear link. found holds each way's result,
+    or None where a way has none; those don't count. A move between strong and some
+    evidence keeps a result steady (his call, Dec 6)."""
+    return len({each["label"] in LINKS for each in found.values() if each}) < 2
 
-    The page's labels come from the 15-day comparison. The Advanced view shows the
-    other ways beside it and marks a term whose label isn't the same every way.
+
+def every_way(nightly, outcome, corr=None, known=None):
+    """Each bar's terms worked out every way, and whether each one's link holds.
+
+    The page's labels come from the 15-day comparison. The Advanced view shows every
+    way side by side and marks a term that isn't steady. corr gives the look-alikes,
+    as for linked_bars; known holds lists already worked out, by way, such as the
+    page's own.
     """
-    ways = {way: linked_bars(nightly, outcome, way) for way in COMPARISONS}
+    corr = lookalikes(nightly) if corr is None else corr
+    known = known or {}
+    ways = {
+        way: known[way] if way in known else linked_bars(nightly, outcome, way, corr)
+        for way in COMPARISONS
+    }
     result = {}
     for bar in ways[MAIN]:
         for term in BARS[bar].terms:
             found = {
                 way: bars[bar].get("terms", {}).get(term) for way, bars in ways.items()
             }
-            labels = {
-                each["label"] if each else "Not enough data" for each in found.values()
-            }
-            result[term] = {"ways": found, "steady": len(labels) == 1}
+            result[term] = {"ways": found, "steady": steady(found)}
     return result

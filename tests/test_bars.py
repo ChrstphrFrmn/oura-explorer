@@ -30,6 +30,7 @@ from oura_explorer.bars import (
     paired_yes_nights,
     pairs,
     partners,
+    steady,
 )
 from oura_explorer.downstream import downstream
 from oura_explorer.load import load_export
@@ -280,13 +281,14 @@ def test_no_time_limit_is_one_regression_without_time_control():
     assert slopes == pytest.approx(expected)
 
 
-def test_every_way_marks_labels_that_change(demo):
-    """REM's later side is strong within 7, 15 and 30 days and some evidence the other
-    two ways; workouts show a link only with no time limit. Weekend nights are the same
-    every way."""
+def test_every_way_marks_a_link_that_does_not_hold(demo):
+    """A row gets a mark only when it has a link one way and no clear link another (his
+    call, Dec 6). REM's later side is strong within 7, 15 and 30 days and some evidence
+    the other two ways: a link every way, so no mark. Workouts show a link only with no
+    time limit: marked. Weekend nights have no clear link every way: no mark."""
     ways = every_way(demo, "rem_min")
     later = ways["later"]
-    assert not later["steady"]
+    assert later["steady"]
     assert {way: found["label"] for way, found in later["ways"].items()} == {
         "15 days": "Strong evidence",
         "7 days": "Strong evidence",
@@ -299,6 +301,23 @@ def test_every_way_marks_labels_that_change(demo):
     assert workouts["ways"]["15 days"]["label"] == "No clear link"
     assert workouts["ways"]["no time limit"]["label"] == "Some evidence"
     assert ways["weekend"]["steady"]
+
+
+def test_steady_counts_only_ways_with_a_result():
+    """A way without a result doesn't make a row unsteady, and a move between strong
+    and some evidence doesn't either."""
+    strong, some = {"label": "Strong evidence"}, {"label": "Some evidence"}
+    none = {"label": "No clear link"}
+    assert steady({"15 days": strong, "7 days": some, "same month": None})
+    assert not steady({"15 days": some, "7 days": none})
+    assert steady({"15 days": none, "7 days": None})
+
+
+def test_every_way_uses_the_lists_it_is_given(demo):
+    """A list already worked out for a way is used as it is, not worked out again."""
+    page = linked_bars(demo, "rem_min")
+    ways = every_way(demo, "rem_min", known={"15 days": page})
+    assert ways["later"]["ways"]["15 days"] is page["bedtime"]["terms"]["later"]
 
 
 # Each night's awake heart-rate readings in the 2 hours before bed, on the person's

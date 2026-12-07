@@ -4,8 +4,14 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from oura_explorer.bars import BARS, MATCHED_AS, lookalikes
-from oura_explorer.downstream import ROWS, downstream, fit_row, next_day
+from oura_explorer.bars import BARS, MAIN, MATCHED_AS, lookalikes
+from oura_explorer.downstream import (
+    ROWS,
+    downstream,
+    fit_row,
+    next_day,
+    next_day_every_way,
+)
 
 
 @pytest.fixture
@@ -85,3 +91,17 @@ def test_without_a_watch_there_is_no_workout_row(made_up):
     rows = downstream(made_up.assign(hard_min=np.nan), "rem_min")
     assert "hard_min" not in rows
     assert rows["stress_share"]["estimate"]["effect"] == pytest.approx(-3.0, abs=0.3)
+
+
+def test_every_way_keeps_the_pages_rows_and_the_same_nights(made_up):
+    """The Advanced view's other ways reuse the page's own rows, compare the same
+    nights, and find the made-up stress link every way, so it isn't marked."""
+    page = downstream(made_up, "rem_min")
+    ways = next_day_every_way(made_up, "rem_min", {MAIN: page})
+    assert set(ways) == set(page)
+    assert all(ways[c]["ways"][MAIN] is page[c].get("estimate") for c in page)
+    seven = downstream(made_up, "rem_min", "7 days")
+    assert all(seven[c]["nights"] == page[c]["nights"] for c in page)
+    stress = ways["stress_share"]
+    assert stress["steady"]
+    assert all(found["label"] != "No clear link" for found in stress["ways"].values())

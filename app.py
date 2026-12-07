@@ -9,7 +9,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from oura_explorer import charts, downstream_wording, summary
+from oura_explorer import advanced_wording, charts, downstream_wording, summary
 from oura_explorer.bars import BARS, MIN_NIGHTS, bar_nights
 from oura_explorer.downstream import matched_columns, row_nights
 from oura_explorer.export import Export, NotAnExport
@@ -61,6 +61,10 @@ COLOR = {
     "No clear link": "#BCC2CC",
 }
 RANK = {"Strong evidence": 0, "Some evidence": 1, "No clear link": 2}
+MARK_LEGEND = (
+    f'<span><b class="pair">{advanced_wording.MARK}</b>'
+    f"{advanced_wording.MARK_LEGEND}</span>"
+)
 # The date ranges: how many days back from the last night (None: every night).
 RANGES = {"All your data": None, "Last 6 months": 183, "Last 3 months": 92}
 
@@ -253,10 +257,10 @@ def linked_card(export, outcome):
         horizontal=True, vertical_alignment="center", wrap=False, key="linked_head"
     ):
         st.html(f"<h2>What's linked to your {escape(name)}</h2>")
+        st.session_state.setdefault("direction", "Upstream")
         direction = st.segmented_control(
             "Direction",
             ["Upstream", "Downstream"],
-            default="Upstream",
             required=True,
             label_visibility="collapsed",
             key="direction",
@@ -281,7 +285,7 @@ def linked_card(export, outcome):
             width=130,
         )
         hide_weak = st.checkbox("Hide weak links", key="hide_weak")
-        st.checkbox("Advanced", key="advanced", disabled=True)
+        st.checkbox("Advanced", key="advanced", on_change=open_window)
     days = RANGES[dates]
     if direction == "Upstream":
         return direction, days, upstream_list(export, outcome, dates, hide_weak)
@@ -300,9 +304,16 @@ def upstream_list(export, outcome, dates, hide_weak):
         why = empty_list(count, None if days is None else dates, hidden, missing)
         st.html(f'<p class="body">{escape(why)}</p>')
         return None
+    marks = st.session_state.get("advanced") and mark(
+        rows, ways_of(export.ways, outcome, days)
+    )
     noun, measure = LIST_NOUN[outcome], MEASURES[outcome]
     picked = bar_list(
-        rows, f"{measure.down} {noun}", f"{measure.up} {noun}", key=f"rows-{outcome}"
+        rows,
+        f"{measure.down} {noun}",
+        f"{measure.up} {noun}",
+        key=f"rows-{outcome}",
+        on_click=open_window,
     )
     legend = "".join(
         f'<span><i style="background: {color}"></i>{label}</span>'
@@ -310,6 +321,8 @@ def upstream_list(export, outcome, dates, hide_weak):
     )
     if any(row["pair"] for row in rows):
         legend += f'<span><b class="pair">{PAIR_MARK}</b>{PAIR_LEGEND}</span>'
+    if marks:
+        legend += MARK_LEGEND
     footnote = " ".join(missing + [FOOTNOTE])
     st.html(
         f'<div class="footnote"><div class="legend">{legend}</div>'
@@ -332,9 +345,13 @@ def downstream_list(export, outcome, days, hide_weak):
         return None
     for row in rows:
         row["color"] = COLOR.get(row["label"])
+    marks = st.session_state.get("advanced") and mark(
+        rows, ways_of(export.next_day_ways, outcome, days)
+    )
     heads = downstream_wording.heads(outcome)
-    picked = word_list(rows, heads, key=f"next-{outcome}")
-    st.html(f'<div class="footnote"><span>{escape(FOOTNOTE)}</span></div>')
+    picked = word_list(rows, heads, key=f"next-{outcome}", on_click=open_window)
+    legend = f'<div class="legend">{MARK_LEGEND}</div>' if marks else ""
+    st.html(f'<div class="footnote">{legend}<span>{escape(FOOTNOTE)}</span></div>')
     return picked
 
 
@@ -447,10 +464,69 @@ def section(head, text):
     )
 
 
+def open_window():
+    """Open the Advanced window on the next run, if Advanced is on: called when the
+    Advanced box is ticked and on every click on a row of the list."""
+    st.session_state["window"] = True
+
+
+def ways_of(worked_out, outcome, days):
+    """The list's every-way results for the Advanced marks (worked_out is the export's
+    ways or next_day_ways), with a wait message the first time."""
+    with st.spinner(advanced_wording.WORKING_WAYS):
+        return worked_out(outcome, days)
+
+
+def mark(rows, ways):
+    """Put the mark after the name of each row whose link depends on the comparison.
+    Returns whether any row got one."""
+    moved = [row for row in rows if not ways[row["id"]]["steady"]]
+    for row in moved:
+        row["name"] = f"{row['name']} {advanced_wording.MARK}"
+    return bool(moved)
+
+
+def advanced_window(export, outcome, direction, dates, picked):
+    """The Advanced window (#9; his pick, Dec 7: B, a window over page 1) for the row
+    open on page 1: its label every way of comparing nights, then the whole regression
+    behind it. Page 1 stays as it is underneath, and the × closes the window."""
+    days = RANGES[dates]
+    top = advanced_wording.context(outcome, direction, dates)
+    upstream = direction == "Upstream"
+    name = SHORT[picked][0] if upstream else downstream_wording.ROWS[picked].title
+
+    @st.dialog(advanced_wording.title(name), width="large")
+    def window():
+        """The two tables, each worked out once per export and then kept."""
+        with st.spinner(advanced_wording.WORKING_TABLE):
+            if upstream:
+                bar = bar_of(picked)
+                q = export.upstream(outcome, days)[0][bar]["terms"][picked]["q"]
+                found = export.table(outcome, days, bar)
+                ways = export.ways(outcome, days)[picked]
+                html = advanced_wording.upstream_window(
+                    top, ways, found, picked, outcome, q, COLOR
+                )
+            else:
+                row = export.next_day_rows(outcome, days)[picked]
+                has = "estimate" in row
+                found = export.next_day_table(outcome, days, picked) if has else None
+                q = row["estimate"]["q"] if has else None
+                ways = export.next_day_ways(outcome, days)[picked]
+                html = advanced_wording.next_day_window(
+                    top, ways, found, picked, outcome, q, COLOR
+                )
+        st.html(html)
+
+    window()
+
+
 def main():
-    """Draw page 1: the top card and the list on the left, box 3 on the right."""
+    """Draw page 1: the top card and the list on the left, box 3 on the right. With
+    Advanced on, ticking it or clicking a row opens the Advanced window over page 1."""
     st.set_page_config(page_title="Oura Explorer", layout="wide")
     st.html(STYLE)
+    opening = st.session_state.pop("window", False)
     export = current_export()
     left, right = st.columns([702, 530], gap=12)
     with left.container(gap=10):
@@ -466,6 +542,8 @@ def main():
                 next_day_box(export, outcome, days, picked)
             elif export.summary()[0] < MIN_NIGHTS:
                 st.html(short_box(export))
+    if opening and picked and st.session_state.get("advanced"):
+        advanced_window(export, outcome, direction, st.session_state["dates"], picked)
 
 
 if __name__ == "__main__":

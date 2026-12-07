@@ -13,13 +13,16 @@ from pathlib import PurePosixPath
 import duckdb
 import pandas as pd
 
+from oura_explorer import advanced
 from oura_explorer.bars import (
+    MAIN,
     bedtime_breakdown,
+    every_way,
     linked_bars,
     lookalikes_in,
     nightly_frame,
 )
-from oura_explorer.downstream import downstream
+from oura_explorer.downstream import downstream, next_day_every_way
 from oura_explorer.load import EXPORT_FILES, folder_files, load_files, night_summary
 from oura_explorer.wording import (
     MEASURES,
@@ -183,3 +186,29 @@ class Export:
     def next_day_rows(self, outcome, days):
         """Every Downstream row for a sleep measure in a date range, labelled."""
         return downstream(self.nights_in(days), outcome)
+
+    @keep
+    def ways(self, outcome, days):
+        """For the Advanced view: every Upstream bar in a date range worked out every
+        way of comparing nights, with whether each link holds."""
+        nightly, corr = self.nights_in(days), self.matching(days)
+        page = {MAIN: self.upstream(outcome, days)[0]}
+        return every_way(nightly, outcome, corr, page)
+
+    @keep
+    def table(self, outcome, days, bar):
+        """For the Advanced view: the whole regression behind an Upstream bar."""
+        corr = self.matching(days)
+        return advanced.bar_table(self.nights_in(days), outcome, bar, corr)
+
+    @keep
+    def next_day_ways(self, outcome, days):
+        """For the Advanced view: every Downstream row in a date range worked out every
+        way of comparing nights, with whether each link holds."""
+        page = {MAIN: self.next_day_rows(outcome, days)}
+        return next_day_every_way(self.nights_in(days), outcome, page)
+
+    @keep
+    def next_day_table(self, outcome, days, column):
+        """For the Advanced view: the whole regression behind a Downstream row."""
+        return advanced.next_day_table(self.nights_in(days), outcome, column)
