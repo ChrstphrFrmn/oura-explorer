@@ -1,4 +1,5 @@
-"""Tests for the top card's numbers, each one database query, on the demo export."""
+"""Tests for the top card's and page 2's numbers, each one database query, on the demo
+export."""
 
 from datetime import date
 from pathlib import Path
@@ -88,3 +89,26 @@ def test_hard_level_and_normal_bedtime(con):
     assert summary.normal_bedtime(con, march) == pytest.approx(7 + 41 / 60, abs=1 / 120)
     # It needs 5 nights in the 60 days before, so Jan 5 has none yet.
     assert summary.normal_bedtime(con, date(2026, 1, 5)) is None
+
+
+def test_a_period_gives_each_sleep_measures_average_and_its_nights(con):
+    """His split (Dec 11): his working stretch, Jan 3 to Jun 12, against after it, Jun
+    13 to Sep 29. Both end dates count. Sleep score has fewer nights than the period
+    holds, because Oura gave no score on some."""
+    count, first = summary.period(con, date(2026, 1, 3), date(2026, 6, 12))
+    assert count == 160
+    assert first["rem_min"] == pytest.approx((51.415625, 160))
+    assert first["wake_h"] == pytest.approx((12.884896, 160))
+    assert first["sleep_score"] == pytest.approx((61.532051, 156))
+    count, second = summary.period(con, date(2026, 6, 13), date(2026, 9, 29))
+    assert count == 109
+    assert second["rem_min"] == pytest.approx((47.169725, 109))
+    assert second["sleep_score"][1] == 105
+    assert list(first) == list(second) and len(first) == len(MEASURES)
+
+
+def test_a_period_of_one_night_or_none(con):
+    """One date gives that night alone; dates outside the export give nothing."""
+    count, one = summary.period(con, date(2026, 9, 29), date(2026, 9, 29))
+    assert count == 1 and one["rem_min"][1] == 1
+    assert summary.period(con, date(2025, 1, 1), date(2025, 12, 31)) == (0, {})
