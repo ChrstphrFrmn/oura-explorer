@@ -5,7 +5,7 @@ Run it with: streamlit run app.py
 """
 
 import base64
-from datetime import date, timedelta
+from datetime import date
 from html import escape
 from pathlib import Path
 from typing import NamedTuple
@@ -29,6 +29,7 @@ from oura_explorer.wording import (
     PAIR_MARK,
     PERIODS,
     PERIODS_TITLE,
+    PICK_PERIODS,
     PICKER,
     READING,
     SEE_MINE,
@@ -569,30 +570,26 @@ class Period(NamedTuple):
     averages: dict
 
 
-def halves(first, last):
-    """The export's dates cut in two: page 2's periods until the visitor picks
-    others."""
-    middle = first + (last - first) // 2
-    return (first, middle), (min(middle + timedelta(days=1), last), last)
-
-
 def period_picker(i, first, last, con):
-    """Period i's name, its dates and how many nights it holds. Returns the period."""
+    """Period i's name, its dates and how many nights it holds. Returns the period, or
+    None until both of its dates are picked: page 2 opens blank (his call, Dec 12)."""
     with st.container(horizontal=True, vertical_alignment="center", width="content"):
         st.html(f'<b class="period">{PERIODS[i]}</b>')
-        start, end = st.date_input(
+        dates = st.date_input(
             PERIODS[i],
-            halves(first, last)[i],
+            [],
             min_value=first,
             max_value=last,
-            key=f"period{i + 1}-{first}-{last}",  # a new export starts with its halves
+            key=f"period{i + 1}-{first}-{last}",  # a new export starts blank again
             format="MM/DD/YYYY",
             required=True,
             label_visibility="collapsed",
             width=212,
             persist_state="page",
         )
-        period = Period(start, end, *summary.period(con, start, end))
+        if len(dates) < 2:
+            return None
+        period = Period(*dates, *summary.period(con, *dates))
         st.html(f'<span class="nights">{nights(period.nights)}</span>')
     return period
 
@@ -622,10 +619,10 @@ def period_table(measures, periods):
 
 
 def compare_page(export):
-    """Page 2, Compare periods (his pick, Dec 11: Look A): two date ranges, and each
-    sleep measure's average night in both, side by side, with the change. Just the
-    numbers (his words, Dec 7: "it doesn't need to interpret anything"): no links, no
-    labels and no tests of whether a gap is real."""
+    """Page 2, Compare periods (his pick, Dec 11: Look A): two date ranges the visitor
+    picks, and each sleep measure's average night in both, side by side, with the
+    change. Just the numbers (his words, Dec 7: "it doesn't need to interpret
+    anything"): no links, no labels and no tests of whether a gap is real."""
     count, first, last = export.summary()
     with st.container(gap=10):
         with st.container(key="periods_top", height=118, gap=12):
@@ -636,6 +633,9 @@ def compare_page(export):
             with st.container(horizontal=True, gap=34, key="pickers"):
                 periods = [period_picker(i, first, last, export.con) for i in (0, 1)]
         with st.container(key="periods", height=564, vertical_alignment="distribute"):
+            if None in periods:
+                st.html(f'<h2>{PERIODS_TITLE}</h2><p class="pick">{PICK_PERIODS}</p>')
+                return
             table, notes = period_table(export.measures(), periods)
             st.html(table)
             st.html("".join(f'<p class="small">{escape(text)}</p>' for text in notes))

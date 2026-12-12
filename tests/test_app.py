@@ -16,7 +16,7 @@ from streamlit.testing.v1 import AppTest
 from oura_explorer.advanced_wording import MARK, NO_RESULT, NO_TABLE
 from oura_explorer.export import Export
 from oura_explorer.load import folder_files
-from oura_explorer.wording import HIDDEN, MEASURES, SHORT_HEAD, short_line
+from oura_explorer.wording import HIDDEN, MEASURES, PICK_PERIODS, SHORT_HEAD, short_line
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -297,17 +297,18 @@ def page_html(app):
     return " ".join(html.proto.body for html in app.get("html"))
 
 
-def test_page_2_opens_on_the_two_halves_of_the_export():
-    """Compare periods: the export's dates cut in two, and a row for each sleep
-    measure."""
+def test_page_2_opens_blank_until_both_periods_are_picked():
+    """Compare periods opens with no dates (his call, Dec 12). One period picked shows
+    its nights; the table, a row for each sleep measure, waits for both."""
     app = AppTest.from_file("../app.py", default_timeout=60)
     app.session_state["page"] = "Compare periods"
     app.run()
     assert not app.exception
-    assert [picker.value for picker in app.date_input] == [
-        (date(2026, 1, 3), date(2026, 5, 17)),
-        (date(2026, 5, 18), date(2026, 9, 29)),
-    ]
+    assert [len(picker.value) for picker in app.date_input] == [0, 0]
+    assert PICK_PERIODS in page_html(app) and "<table" not in page_html(app)
+    app.date_input[0].set_value((date(2026, 1, 3), date(2026, 6, 12))).run()
+    assert "160 nights" in page_html(app) and "<table" not in page_html(app)
+    app.date_input[1].set_value((date(2026, 6, 13), date(2026, 9, 29))).run()
     assert page_html(app).count("<tr>") == 1 + len(MEASURES)
 
 
@@ -348,11 +349,13 @@ def test_page_1_keeps_its_sleep_measure_while_page_2_is_open():
 
 
 def test_page_2_works_on_an_upload_too():
-    """A 45-night upload: page 2 cuts its own dates in two."""
+    """A 45-night upload: page 2 opens blank on it too, and compares its nights."""
     app = AppTest.from_file("../app.py", default_timeout=60)
     app.session_state["uploaded"] = uploaded("2026-08-16")
     app.session_state["page"] = "Compare periods"
     app.run()
+    assert not app.exception and PICK_PERIODS in page_html(app)
+    app.date_input[0].set_value((date(2026, 8, 16), date(2026, 9, 7)))
+    app.date_input[1].set_value((date(2026, 9, 8), date(2026, 9, 29))).run()
     assert not app.exception
-    assert app.date_input[0].value == (date(2026, 8, 16), date(2026, 9, 7))
-    assert "23 nights" in page_html(app)
+    assert "23 nights" in page_html(app) and "22 nights" in page_html(app)

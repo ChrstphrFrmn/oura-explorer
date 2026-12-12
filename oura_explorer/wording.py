@@ -973,6 +973,7 @@ def short_sentence(count, first, last):
 PAGES = ("One outcome", "Compare periods")
 PERIODS = ("Period 1", "Period 2")
 PERIODS_TITLE = "Your average night in each period"
+PICK_PERIODS = "Pick both periods to see your average night in each."
 TABLE_HEADS = ("Sleep measure", "Change", "2 minus 1")
 NO_NUMBER = "–"
 CHANGE_UNIT = {
