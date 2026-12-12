@@ -1,11 +1,14 @@
-"""Oura Explorer, page 1: pick a sleep measure and see what's linked to it.
+"""Oura Explorer. Page 1, One outcome: pick a sleep measure and see what's linked to it.
+Page 2, Compare periods: each sleep measure's average night in two date ranges.
 
 Run it with: streamlit run app.py
 """
 
 import base64
+from datetime import date, timedelta
 from html import escape
 from pathlib import Path
+from typing import NamedTuple
 
 import streamlit as st
 
@@ -20,8 +23,12 @@ from oura_explorer.wording import (
     FOOTNOTE,
     LIST_NOUN,
     MEASURES,
+    NO_NUMBER,
+    PAGES,
     PAIR_LEGEND,
     PAIR_MARK,
+    PERIODS,
+    PERIODS_TITLE,
     PICKER,
     READING,
     SEE_MINE,
@@ -31,6 +38,7 @@ from oura_explorer.wording import (
     SHORT_WHY,
     HIDDEN,
     SHOW_BY,
+    TABLE_HEADS,
     TREND_TITLE,
     UPLOAD,
     UPLOAD_HELP,
@@ -42,10 +50,15 @@ from oura_explorer.wording import (
     clock,
     data_range,
     empty_list,
+    fewer_nights,
     list_value,
     loaded,
     missing_note,
+    nights,
+    period_change,
+    period_value,
     short_sentence,
+    span,
     top_value,
 )
 
@@ -102,13 +115,14 @@ def top_card(export):
         with st.container(
             width=196, height="stretch", vertical_alignment="distribute", gap=8
         ):
-            st.html(f'<div class="brand">{brand_name()}</div>')
+            brand_row()
             with st.container(gap=12):
                 outcome = st.selectbox(
                     "What matters to you?",
                     measures,
                     format_func=PICKER.get,
                     key="outcome",
+                    persist_state="page",
                 )
                 st.html(average_night(export.con, outcome))
         with st.container(height="stretch", gap=4):
@@ -119,17 +133,7 @@ def top_card(export):
 def chart_side(con, outcome, count, first, last):
     """The right of the top card: the export's dates, the Upload button and the chart of
     averages by week, month or day of week, stretched to the card's bottom."""
-    with st.container(
-        horizontal=True, vertical_alignment="center", wrap=False, key="export"
-    ):
-        st.html(f'<span class="export">{escape(data_range(count, first, last))}</span>')
-        if "uploaded" in st.session_state:
-            if st.button(BACK_TO_DEMO, key="demo"):
-                for key in ("uploaded", "read", "export_files"):
-                    st.session_state.pop(key, None)
-                st.rerun()
-        elif st.button(UPLOAD, type="primary", key="upload"):
-            upload_window()
+    export_row(count, first, last)
     with st.container(horizontal=True, vertical_alignment="center", key="trend"):
         st.html(
             f'<div class="chart-title">{TREND_TITLE[outcome]}'
@@ -141,6 +145,7 @@ def chart_side(con, outcome, count, first, last):
             label_visibility="collapsed",
             key="show_by",
             width=144,
+            persist_state="page",
         )
     usual = summary.usual_range(con, outcome)
     if by == "By day of week":
@@ -150,6 +155,22 @@ def chart_side(con, outcome, count, first, last):
         points = summary.monthly if by == "By month" else summary.weekly
         chart = charts.trend_chart(points(con, outcome), outcome, usual)
     st.altair_chart(chart, width="content", theme=None)
+
+
+def export_row(count, first, last):
+    """The export's dates and the Upload button, or Back to the demo while the
+    visitor's own upload is in use."""
+    with st.container(
+        horizontal=True, vertical_alignment="center", wrap=False, key="export"
+    ):
+        st.html(f'<span class="export">{escape(data_range(count, first, last))}</span>')
+        if "uploaded" in st.session_state:
+            if st.button(BACK_TO_DEMO, key="demo"):
+                for key in ("uploaded", "read", "export_files"):
+                    st.session_state.pop(key, None)
+                st.rerun()
+        elif st.button(UPLOAD, type="primary", key="upload"):
+            upload_window()
 
 
 @st.dialog(UPLOAD)
@@ -190,6 +211,17 @@ def read_once(uploads):
                 read = str(problem)
         st.session_state.read = (files, read)
     return st.session_state.read[1]
+
+
+def brand_row():
+    """The logo and, beside it, the switch between the two pages (his pick, Dec 11: Look
+    A). It sits in the same spot on both pages: the space page 1 had free right of the
+    logo, so nothing on page 1 moved."""
+    with st.container(horizontal=True, gap=4, wrap=False, key="brand_row"):
+        st.html(f'<div class="brand">{brand_name()}</div>')
+        st.segmented_control(
+            "Page", PAGES, required=True, label_visibility="collapsed", key="page"
+        )
 
 
 def brand_name():
@@ -264,6 +296,7 @@ def linked_card(export, outcome):
             required=True,
             label_visibility="collapsed",
             key="direction",
+            persist_state="page",
         )
     with st.container(
         horizontal=True, vertical_alignment="center", wrap=False, key="controls"
@@ -283,9 +316,14 @@ def linked_card(export, outcome):
             label_visibility="collapsed",
             key="dates",
             width=130,
+            persist_state="page",
         )
-        hide_weak = st.checkbox("Hide weak links", key="hide_weak")
-        st.checkbox("Advanced", key="advanced", on_change=open_window)
+        hide_weak = st.checkbox(
+            "Hide weak links", key="hide_weak", persist_state="page"
+        )
+        st.checkbox(
+            "Advanced", key="advanced", on_change=open_window, persist_state="page"
+        )
     days = RANGES[dates]
     if direction == "Upstream":
         return direction, days, upstream_list(export, outcome, dates, hide_weak)
@@ -521,13 +559,93 @@ def advanced_window(export, outcome, direction, dates, picked):
     window()
 
 
-def main():
-    """Draw page 1: the top card and the list on the left, box 3 on the right. With
-    Advanced on, ticking it or clicking a row opens the Advanced window over page 1."""
-    st.set_page_config(page_title="Oura Explorer", layout="wide")
-    st.html(STYLE)
+class Period(NamedTuple):
+    """One of page 2's date ranges: its first and last night, how many nights it holds,
+    and each sleep measure's (average, nights) there (see summary.period)."""
+
+    start: date
+    end: date
+    nights: int
+    averages: dict
+
+
+def halves(first, last):
+    """The export's dates cut in two: page 2's periods until the visitor picks
+    others."""
+    middle = first + (last - first) // 2
+    return (first, middle), (min(middle + timedelta(days=1), last), last)
+
+
+def period_picker(i, first, last, con):
+    """Period i's name, its dates and how many nights it holds. Returns the period."""
+    with st.container(horizontal=True, vertical_alignment="center", width="content"):
+        st.html(f'<b class="period">{PERIODS[i]}</b>')
+        start, end = st.date_input(
+            PERIODS[i],
+            halves(first, last)[i],
+            min_value=first,
+            max_value=last,
+            key=f"period{i + 1}-{first}-{last}",  # a new export starts with its halves
+            format="MM/DD/YYYY",
+            required=True,
+            label_visibility="collapsed",
+            width=212,
+            persist_state="page",
+        )
+        period = Period(start, end, *summary.period(con, start, end))
+        st.html(f'<span class="nights">{nights(period.nights)}</span>')
+    return period
+
+
+def period_table(measures, periods):
+    """Page 2's table: each sleep measure's average night in both periods and the
+    change, in the menu's order. Returns it, and a note on each measure with a value on
+    fewer nights than its periods hold."""
+    measure_head, change_head, change_note = TABLE_HEADS
+    heads = [f"<th>{measure_head}</th>"] + [
+        f"<th>{name}<small>{escape(span(period.start, period.end))}</small></th>"
+        for name, period in zip(PERIODS, periods)
+    ]
+    heads.append(f"<th>{change_head}<small>{change_note}</small></th>")
+    rows, notes = [], []
+    for outcome in measures:
+        one, two = (period.averages.get(outcome) for period in periods)
+        cells = [PICKER[outcome]]
+        cells += [period_value(outcome, x[0]) if x else NO_NUMBER for x in (one, two)]
+        cells += [period_change(outcome, one[0], two[0]) if one and two else NO_NUMBER]
+        rows.append("<tr>" + "".join(f"<td>{cell}</td>" for cell in cells) + "</tr>")
+        counts = [x[1] if x else 0 for x in (one, two)]
+        if counts != [period.nights for period in periods]:
+            notes.append(fewer_nights(outcome, counts))
+    table = f'<table class="periods"><tr>{"".join(heads)}</tr>{"".join(rows)}</table>'
+    return f"<h2>{PERIODS_TITLE}</h2>{table}", notes
+
+
+def compare_page(export):
+    """Page 2, Compare periods (his pick, Dec 11: Look A): two date ranges, and each
+    sleep measure's average night in both, side by side, with the change. Just the
+    numbers (his words, Dec 7: "it doesn't need to interpret anything"): no links, no
+    labels and no tests of whether a gap is real."""
+    count, first, last = export.summary()
+    with st.container(gap=10):
+        with st.container(key="periods_top", height=118, gap=12):
+            with st.container(horizontal=True, gap=28):
+                with st.container(width=196):  # as on page 1, so the switch stays put
+                    brand_row()
+                export_row(count, first, last)
+            with st.container(horizontal=True, gap=34, key="pickers"):
+                periods = [period_picker(i, first, last, export.con) for i in (0, 1)]
+        with st.container(key="periods", height=564, vertical_alignment="distribute"):
+            table, notes = period_table(export.measures(), periods)
+            st.html(table)
+            st.html("".join(f'<p class="small">{escape(text)}</p>' for text in notes))
+
+
+def outcome_page(export):
+    """Page 1, One outcome: the top card and the list on the left, box 3 on the right.
+    With Advanced on, ticking it or clicking a row opens the Advanced window over page
+    1."""
     opening = st.session_state.pop("window", False)
-    export = current_export()
     left, right = st.columns([702, 530], gap=12)
     with left.container(gap=10):
         with st.container(key="top", height=232, gap=6):
@@ -544,6 +662,17 @@ def main():
                 st.html(short_box(export))
     if opening and picked and st.session_state.get("advanced"):
         advanced_window(export, outcome, direction, st.session_state["dates"], picked)
+
+
+def main():
+    """Draw the page the switch beside the logo picks: page 1 first."""
+    st.set_page_config(page_title="Oura Explorer", layout="wide")
+    st.html(STYLE)
+    st.session_state.setdefault("page", PAGES[0])
+    if st.session_state["page"] == PAGES[1]:
+        compare_page(current_export())
+    else:
+        outcome_page(current_export())
 
 
 if __name__ == "__main__":

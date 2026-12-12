@@ -1,9 +1,11 @@
-"""Smoke tests: page 1 runs from top to bottom, for every sleep measure."""
+"""Smoke tests: page 1 runs from top to bottom, for every sleep measure, and so does
+page 2."""
 
 import csv
 import io
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from html import escape
@@ -288,3 +290,69 @@ def test_a_row_without_a_result_says_so_in_its_window():
     (window,) = advanced_html(app)
     assert escape(NO_TABLE) in window
     assert window.count(NO_RESULT) == 5
+
+
+def page_html(app):
+    """Every HTML part the run drew, as one text."""
+    return " ".join(html.proto.body for html in app.get("html"))
+
+
+def test_page_2_opens_on_the_two_halves_of_the_export():
+    """Compare periods: the export's dates cut in two, and a row for each sleep
+    measure."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.exception
+    assert [picker.value for picker in app.date_input] == [
+        (date(2026, 1, 3), date(2026, 5, 17)),
+        (date(2026, 5, 18), date(2026, 9, 29)),
+    ]
+    assert page_html(app).count("<tr>") == 1 + len(MEASURES)
+
+
+def test_page_2_shows_his_split_with_the_change_and_the_sleep_score_note():
+    """His split (Dec 11): the numbers in dec11/data/page2_numbers.csv."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    app.date_input[0].set_value((date(2026, 1, 3), date(2026, 6, 12)))
+    app.date_input[1].set_value((date(2026, 6, 13), date(2026, 9, 29))).run()
+    assert not app.exception
+    page = page_html(app)
+    for row in [
+        ("REM sleep", "51.4 min", "47.2 min", "−4.2 min"),
+        ("Time asleep", "4.7 h", "4.9 h", "+12 min"),
+        ("Final wake-up time", "12:53 AM", "1:50 AM", "+57 min"),
+        ("Sleep score", "61.5", "64.4", "+2.9 points"),
+        ("Sleep efficiency", "88.2%", "88.1%", "−0.1 points"),
+    ]:
+        assert f"<tr><td>{'</td><td>'.join(row)}</td></tr>" in page
+    assert "160 nights" in page and "109 nights" in page
+    assert "Sleep score: 156 and 105 nights. Oura gave no score on some nights." in page
+
+
+def test_page_1_keeps_its_sleep_measure_while_page_2_is_open():
+    """Going to page 2 and back keeps the sleep measure and the direction picked."""
+    app = AppTest.from_file("../app.py", default_timeout=60).run()
+    app.selectbox(key="outcome").select("average_hrv")
+    app.session_state["direction"] = "Downstream"
+    app.run()
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.selectbox and not app.exception
+    app.session_state["page"] = "One outcome"
+    app.run()
+    assert app.selectbox(key="outcome").value == "average_hrv"
+    assert app.session_state["direction"] == "Downstream"
+
+
+def test_page_2_works_on_an_upload_too():
+    """A 45-night upload: page 2 cuts its own dates in two."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["uploaded"] = uploaded("2026-08-16")
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.exception
+    assert app.date_input[0].value == (date(2026, 8, 16), date(2026, 9, 7))
+    assert "23 nights" in page_html(app)
