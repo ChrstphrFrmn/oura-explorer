@@ -965,3 +965,59 @@ def empty_list(count, dates, hidden, missing):
 def short_sentence(count, first, last):
     """Box 3's sentence when the export has too few nights for any row."""
     return f"Your export has {nights(count)}, {span(first, last)}."
+
+
+# ---------- Page 2: Compare periods (his pick, Dec 11: Look A) ----------
+# Just the numbers side by side (his words, Dec 7: "it doesn't need to interpret
+# anything"): no links, no labels and no tests of whether a gap is real.
+PAGES = ("One outcome", "Compare periods")
+PERIODS = ("Period 1", "Period 2")
+PERIODS_TITLE = "Your average night in each period"
+TABLE_HEADS = ("Sleep measure", "Change", "2 minus 1")
+NO_NUMBER = "–"
+CHANGE_UNIT = {
+    "average_hrv": "ms",
+    "lowest_heart_rate": "bpm",
+    "average_heart_rate": "bpm",
+    "sleep_score": "points",
+    "efficiency": "points",
+}
+# Why a sleep measure has a value on fewer of a period's nights than the period holds.
+FEWER_WHY = {"sleep_score": "Oura gave no score on some nights."}
+FEWER_WHY_ELSE = "Oura left it out on some nights."
+
+
+def period_value(outcome, x):
+    """A sleep measure's average night on page 2, to one decimal: '51.4 min', '4.7 h',
+    '61.5', '88.2%', and the wake-up time to the minute: '12:53 AM'."""
+    if outcome == "asleep_min":
+        return f"{x / 60:.1f} h"
+    if outcome == "wake_h":
+        return clock(x)
+    unit = {"sleep_score": "", "efficiency": "%"}.get(
+        outcome, " " + LIST_UNIT.get(outcome, "min")
+    )
+    return f"{x:.1f}{unit}"
+
+
+def period_change(outcome, first, second):
+    """Period 2's average minus period 1's, worked out from the two numbers as shown,
+    so it always matches them: '−4.2 min', '+2.9 points', and whole minutes for time
+    asleep (shown in hours to one decimal) and the wake-up time: '+12 min'."""
+    if outcome == "asleep_min":
+        x, digits = (round(second / 60, 1) - round(first / 60, 1)) * 60, 0
+    elif outcome == "wake_h":
+        x, digits = round(second * 60) - round(first * 60), 0
+    else:
+        x, digits = round(second, 1) - round(first, 1), 1
+    x = round(x, digits) + 0  # + 0 turns a −0.0 into 0.0
+    sign = "+" if x > 0 else "−" if x < 0 else ""
+    return f"{sign}{abs(x):.{digits}f} {CHANGE_UNIT.get(outcome, 'min')}"
+
+
+def fewer_nights(outcome, counts):
+    """The note under page 2's table on a sleep measure with a value on fewer nights
+    than its periods hold: 'Sleep score: 156 and 105 nights. Oura gave no score on some
+    nights.'"""
+    why = FEWER_WHY.get(outcome, FEWER_WHY_ELSE)
+    return f"{PICKER[outcome]}: {counts[0]} and {counts[1]} nights. {why}"

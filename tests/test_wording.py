@@ -19,8 +19,11 @@ from oura_explorer.wording import (
     compared,
     data_range,
     empty_list,
+    fewer_nights,
     loaded,
     missing_note,
+    period_change,
+    period_value,
     ranged,
     rounded,
     pair_line,
@@ -291,3 +294,49 @@ def test_a_single_night_is_one_night_on_one_date():
 def test_dates_across_two_years_give_both_years():
     """An export that starts in one year and ends in the next names both years."""
     assert span(date(2025, 3, 4), date(2026, 9, 29)) == "Mar 4, 2025 to Sep 29, 2026"
+
+
+@pytest.mark.parametrize(
+    "outcome, x, shown",
+    [
+        ("rem_min", 51.415625, "51.4 min"),
+        ("asleep_min", 284.453125, "4.7 h"),
+        ("average_hrv", 37.46875, "37.5 ms"),
+        ("lowest_heart_rate", 54.125, "54.1 bpm"),
+        ("wake_h", 12.884896, "12:53 AM"),
+        ("sleep_score", 61.532051, "61.5"),
+        ("efficiency", 88.194124, "88.2%"),
+    ],
+)
+def test_page_2_shows_each_average_to_one_decimal(outcome, x, shown):
+    """Page 2's averages: one decimal, time asleep in hours, the wake-up as a clock."""
+    assert period_value(outcome, x) == shown
+
+
+@pytest.mark.parametrize(
+    "outcome, first, second, shown",
+    [
+        ("rem_min", 51.415625, 47.169725, "−4.2 min"),
+        # 4.7 h and 4.9 h are shown, so +12 min, though the averages differ by 12.04.
+        ("asleep_min", 284.453125, 296.490826, "+12 min"),
+        ("wake_h", 12.884896, 13.836544, "+57 min"),
+        ("sleep_score", 61.532051, 64.4, "+2.9 points"),
+        ("efficiency", 88.194124, 88.137579, "−0.1 points"),
+        ("average_hrv", 37.46875, 35.660551, "−1.8 ms"),
+        ("rem_min", 50.04, 49.96, "0.0 min"),
+    ],
+)
+def test_page_2s_change_matches_the_two_numbers_shown(outcome, first, second, shown):
+    """Period 2 minus period 1, from the numbers as shown, with a real minus sign."""
+    assert period_change(outcome, first, second) == shown
+
+
+def test_page_2_says_when_a_sleep_measure_has_fewer_nights():
+    """Sleep score names why its nights are fewer; another measure says Oura left it
+    out."""
+    assert fewer_nights("sleep_score", [156, 105]) == (
+        "Sleep score: 156 and 105 nights. Oura gave no score on some nights."
+    )
+    assert fewer_nights("average_hrv", [150, 109]) == (
+        "HRV: 150 and 109 nights. Oura left it out on some nights."
+    )
