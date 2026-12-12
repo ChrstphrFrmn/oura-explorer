@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from oura_explorer.bars import nightly_frame
-from oura_explorer.load import folder_files, load_export, load_files, night_summary
+from oura_explorer.load import folder_files, load_files, night_summary
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 SLEEP_COLUMNS = [
@@ -47,7 +47,7 @@ def write_sleep(folder, periods):
 def test_demo_export_gives_the_nights_in_the_analysis_log():
     """269 nights from Jan 3 to Sep 29, 2026, none for May 25, each paired with the
     night before it."""
-    con = load_export(DEMO_EXPORT)
+    con = load_files(folder_files(DEMO_EXPORT))
     assert night_summary(con) == (269, date(2026, 1, 3), date(2026, 9, 29))
     assert con.execute(
         "SELECT count(*) FROM nights WHERE night = '2026-05-25'"
@@ -90,7 +90,7 @@ def test_sleep_less_than_an_hour_away_joins_the_night(tmp_path):
             ("2026-03-21", "2026-03-20T16:30:00-05:00", "2026-03-20T16:40:00-05:00", 5),
         ],
     )
-    con = load_export(tmp_path)
+    con = load_files(folder_files(tmp_path))
     nights = con.execute("SELECT night, start_local, asleep_min, pieces FROM nights")
     assert nights.fetchall() == [
         (date(2026, 3, 21), datetime(2026, 3, 20, 19), 320.0, 2)
@@ -105,7 +105,7 @@ def test_stress_labels_come_back_the_right_way_round(tmp_path):
         "2026-01-10T07:00:00.000Z;80;\n"
         "2026-01-10T07:05:00.000Z;;60\n"
     )
-    con = load_export(tmp_path)
+    con = load_files(folder_files(tmp_path))
     readings = con.execute("SELECT kind, value FROM readings ORDER BY taken_at")
     assert readings.fetchall() == [("stress", 80.0), ("calm", 60.0)]
 
@@ -113,7 +113,7 @@ def test_stress_labels_come_back_the_right_way_round(tmp_path):
 def test_missing_and_header_only_files_give_empty_tables(tmp_path):
     """An export with a header-only sleepmodel.csv and no other files still loads."""
     (tmp_path / "sleepmodel.csv").write_text(";".join(SLEEP_COLUMNS) + "\n")
-    con = load_export(tmp_path)
+    con = load_files(folder_files(tmp_path))
     assert night_summary(con) == (0, None, None)
     assert con.execute("SELECT count(*) FROM steps").fetchone() == (0,)
 
@@ -127,5 +127,5 @@ def test_files_in_memory_load_like_files_on_disk():
         files[name] = io.BytesIO(
             gzip.decompress(data) if path.endswith(".gz") else data
         )
-    on_disk = nightly_frame(load_export(DEMO_EXPORT))
+    on_disk = nightly_frame(load_files(folder_files(DEMO_EXPORT)))
     pd.testing.assert_frame_equal(nightly_frame(load_files(files)), on_disk)

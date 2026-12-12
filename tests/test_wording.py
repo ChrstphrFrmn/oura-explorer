@@ -7,7 +7,7 @@ import pytest
 
 from oura_explorer import summary
 from oura_explorer.bars import bedtime_breakdown, linked_bars, nightly_frame
-from oura_explorer.load import load_export
+from oura_explorer.load import folder_files, load_files
 from oura_explorer.wording import (
     BEFORE_BED_LINE,
     FACTORS,
@@ -39,7 +39,7 @@ DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 @pytest.fixture(scope="module")
 def demo():
     """The demo export's database and nightly table, loaded once for these tests."""
-    con = load_export(DEMO_EXPORT)
+    con = load_files(folder_files(DEMO_EXPORT))
     return con, nightly_frame(con)
 
 

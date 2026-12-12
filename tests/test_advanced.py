@@ -19,7 +19,7 @@ from oura_explorer.bars import (
     nightly_frame,
 )
 from oura_explorer.downstream import downstream, matched_columns, row_nights
-from oura_explorer.load import load_export
+from oura_explorer.load import folder_files, load_files
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 SAME = ("effect", "se", "low", "high", "p")
@@ -28,7 +28,7 @@ SAME = ("effect", "se", "low", "high", "p")
 @pytest.fixture(scope="module")
 def demo():
     """The demo export's nightly table."""
-    return nightly_frame(load_export(DEMO_EXPORT))
+    return nightly_frame(load_files(folder_files(DEMO_EXPORT)))
 
 
 @pytest.fixture(scope="module")

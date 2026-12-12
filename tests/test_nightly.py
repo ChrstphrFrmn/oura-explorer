@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from oura_explorer.load import load_export
+from oura_explorer.load import folder_files, load_files
 from oura_explorer.wording import clock
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -81,7 +81,7 @@ def one_day(tmp_path):
             moment = utc(start + timedelta(minutes=minute))
             imported.append(f"{moment};{bpm};google_health_connect;")
     (tmp_path / "importedheartrate.csv").write_text("\n".join(imported) + "\n")
-    return load_export(tmp_path)
+    return load_files(folder_files(tmp_path))
 
 
 def test_the_day_is_counted_up_to_the_stop(one_day):
@@ -98,7 +98,7 @@ def test_the_day_is_counted_up_to_the_stop(one_day):
 def test_no_imported_heart_rate_leaves_hard_minutes_empty(one_day, tmp_path):
     """Without an imported heart-rate file no night gets hard minutes, not even 0."""
     (tmp_path / "importedheartrate.csv").unlink()
-    con = load_export(tmp_path)
+    con = load_files(folder_files(tmp_path))
     assert con.execute("SELECT count(hard_min) FROM nightly").fetchone() == (0,)
 
 
@@ -106,7 +106,7 @@ def test_demo_export_gives_the_counts_found_before_the_site():
     """The demo export gives the night counts found before the site was built, with the
     day counted up to 3 hours before the normal bedtime and hard minutes from the
     watch."""
-    con = load_export(DEMO_EXPORT)
+    con = load_files(folder_files(DEMO_EXPORT))
     counts = con.execute("""
         SELECT
             count(*),
@@ -134,7 +134,8 @@ def test_a_wake_up_past_noon_counts_on_from_the_night_before(tmp_path):
     ]
     (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
     query = "SELECT wake_h FROM nightly ORDER BY night"
-    wake = [value for (value,) in load_export(tmp_path).execute(query).fetchall()]
+    con = load_files(folder_files(tmp_path))
+    wake = [value for (value,) in con.execute(query).fetchall()]
     assert wake == pytest.approx([23 + 55 / 60, 24 + 5 / 60])
     assert clock(sum(wake) / 2) == "12:00 PM"
 
@@ -148,7 +149,7 @@ def test_a_nights_time_to_fall_asleep_comes_from_its_first_piece(tmp_path):
     sleep = [SLEEP_COLUMNS, ";".join(first), ";".join(second)]
     (tmp_path / "sleepmodel.csv").write_text("\n".join(sleep) + "\n")
     query = "SELECT pieces, latency_min FROM nights"
-    assert load_export(tmp_path).execute(query).fetchall() == [(2, None)]
+    assert load_files(folder_files(tmp_path)).execute(query).fetchall() == [(2, None)]
 
 
 DAY_OF_JAN_7 = """
@@ -176,7 +177,7 @@ def made_up_day(folder, bedtime_hour):
     minutes = (local(6, 2) + timedelta(minutes=m) for m in range(18 * 60))
     steps = ["timestamp;steps", *(f"{utc(minute)};1" for minute in minutes)]
     (folder / "stepcount.csv").write_text("\n".join(steps) + "\n")
-    return load_export(folder)
+    return load_files(folder_files(folder))
 
 
 def test_counting_up_to_bedtime_would_leak(tmp_path):
@@ -221,11 +222,11 @@ def test_a_real_night_moved_an_hour_earlier_keeps_its_day(tmp_path):
     Moved to 6:50 PM in a copy of the demo export, the day's stop, stress, calm,
     steps, naps and hard minutes don't move. Only bedtime and hours awake do.
     """
-    before = load_export(DEMO_EXPORT).execute(DAY_OF_AUG_29).fetchone()
+    before = load_files(folder_files(DEMO_EXPORT)).execute(DAY_OF_AUG_29).fetchone()
     export = tmp_path / "export"
     shutil.copytree(DEMO_EXPORT, export)
     move_bedtime(export, "436ba8b4-5101-4a91-8b9c-d0da568fbfc9", 1)
-    after = load_export(export).execute(DAY_OF_AUG_29).fetchone()
+    after = load_files(folder_files(export)).execute(DAY_OF_AUG_29).fetchone()
     assert after[:8] == before[:8]
     assert before[8] - after[8] == pytest.approx(1)
     assert before[9] - after[9] == pytest.approx(1)
