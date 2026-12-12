@@ -219,7 +219,7 @@ def next_day_window(top, row, found, column, outcome, q, colors):
 
 
 def line_name(column):
-    """A factor's line name and its step: ('Daytime stress', 'per 10 pts more')."""
+    """A factor's line name and its step: ('Calm time', 'per 10-point increase')."""
     return SHORT.get(column, CLOCK_BEDTIME)
 
 
