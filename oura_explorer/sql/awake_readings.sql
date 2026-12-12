@@ -1,4 +1,5 @@
--- Stress and calm readings taken while awake: outside every sleep period, naps included.
+-- Stress and calm readings taken while awake: outside every sleep period, naps
+-- included.
 CREATE TABLE awake_readings AS
 SELECT r.*
 FROM readings AS r

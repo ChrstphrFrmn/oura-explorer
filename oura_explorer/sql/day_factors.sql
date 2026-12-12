@@ -1,11 +1,12 @@
--- The day, from wake-up to the day stop, for nights where the person was awake at the stop.
---   stress_share, calm_share: of the 5-minute blocks with an awake reading, the share with
---     a stress (or calm) reading of 50 or more. 24 awake readings needed.
+-- The day, from wake-up to the day stop, for nights where the person was awake at the
+-- stop.
+--   stress_share, calm_share: of the 5-minute blocks with an awake reading, the share
+--     with a stress (or calm) reading of 50 or more. 24 awake readings needed.
 --   steps_ph: steps per hour. Step records for half the minutes needed.
---   A nap counts where its middle falls: before the stop it's a day nap (nap_min, napped),
---   after it an evening nap.
---   hard_min: minutes at a hard heart rate, from imported heart rate (0 on a day without
---     any). Left empty when the export has no imported heart rate at all.
+--   A nap counts where its middle falls: before the stop it's a day nap (nap_min,
+--   napped), after it an evening nap.
+--   hard_min: minutes at a hard heart rate, from imported heart rate (0 on a day
+--     without any). Left empty when the export has no imported heart rate at all.
 CREATE TABLE day_factors AS
 WITH days AS (
     SELECT night, woke_at, day_stop, start_at

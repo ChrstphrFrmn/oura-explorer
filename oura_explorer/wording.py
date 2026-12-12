@@ -100,9 +100,11 @@ class Factor(NamedTuple):
     without: str = ""
 
 
+# Normal lags when a schedule shifts (Dec 11). Two lines at most: box 3 has 4 px to
+# spare on sleep efficiency's earlier row.
 NORMAL = (
-    "Normal is your average bedtime over the 60 days before that night, "
-    "lately about {normal}."
+    "Normal is your 60-day average bedtime, lately about {normal}. "
+    "It lags when your schedule shifts."
 )
 FACTORS = {
     "later": Factor(
@@ -792,22 +794,23 @@ LIST_UNIT = {
     "sleep_score": "pts",
     "efficiency": "pts",
 }
-# Each row's short name, and what its number is per (the old short words, Nov 25).
+# Each row's short name, and what its number is per, each short enough for the list's
+# 256 px.
 SHORT = {
     "later": ("Later than normal", "per hour"),
     "earlier": ("Earlier than normal", "per hour"),
-    "hours_awake": ("Hours awake", "per hour more awake"),
+    "hours_awake": ("Hours awake", "per extra hour awake"),
     "last_sleep_h": ("Previous night's sleep", "per extra hour"),
     "weekend": ("Weekday or weekend", "weekend nights"),
-    "spread_min": ("Bedtime regularity", "per 30 min spread"),
-    "hard_min": ("Workouts", "per 15 more hard minutes"),
-    "stress_share": ("Daytime stress", "per 10 pts more"),
-    "calm_share": ("Calm time", "per 10 pts more"),
-    "steps_ph": ("Steps", "per 100 more steps an hour"),
+    "spread_min": ("Bedtime regularity", "per 30-min variation"),
+    "hard_min": ("Workouts", "per extra 15 min at a hard level"),
+    "stress_share": ("Daytime stress", "per 10-pt increase"),
+    "calm_share": ("Calm time", "per 10-pt increase"),
+    "steps_ph": ("Steps", "per additional 100 steps an hour"),
     "napped": ("Daytime naps", "nap day vs not"),
-    "bb_stress": ("Stress before bed", "per 25 pts more"),
+    "bb_stress": ("Stress before bed", "per 25-pt increase"),
     "bb_hr": ("Heart rate before bed", "per 5 bpm"),
-    "bb_steps_k": ("Steps before bed", "per 500 steps"),
+    "bb_steps_k": ("Steps before bed", "per extra 500 steps"),
     "evening_nap": ("Evening nap", "evening nap vs not"),
 }
 

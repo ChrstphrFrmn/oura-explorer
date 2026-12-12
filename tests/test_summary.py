@@ -5,10 +5,11 @@ from datetime import date
 from pathlib import Path
 
 import duckdb
+import pandas as pd
 import pytest
 
 from oura_explorer import summary
-from oura_explorer.load import load_export, sql
+from oura_explorer.load import folder_files, load_files, sql
 from oura_explorer.wording import MEASURES
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
@@ -17,7 +18,7 @@ DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 @pytest.fixture(scope="module")
 def con():
     """The demo export, loaded once for these tests."""
-    return load_export(DEMO_EXPORT)
+    return load_files(folder_files(DEMO_EXPORT))
 
 
 def test_average_night_covers_only_the_periods_the_export_spans(con):
@@ -30,12 +31,10 @@ def test_average_night_covers_only_the_periods_the_export_spans(con):
 def nights_in_a_row(count):
     """A database with count nights in a row from Sep 1, 2026, each with every sleep
     measure at 50."""
+    nights = pd.DataFrame(50.0, index=range(count), columns=list(MEASURES))
+    nights.insert(0, "night", pd.date_range("2026-09-01", periods=count).date)
     con = duckdb.connect()
-    values = ", ".join(f"50.0 AS {measure}" for measure in MEASURES)
-    con.execute(
-        f"CREATE TABLE nightly AS SELECT DATE '2026-09-01' + CAST(i AS INTEGER) AS "
-        f"night, {values} FROM range({count}) AS t(i)"
-    )
+    con.from_df(nights).create("nightly")
     con.execute(sql("measures"))
     return con
 

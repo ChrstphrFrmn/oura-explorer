@@ -53,11 +53,6 @@ def export_file(folder, name):
     return None
 
 
-def load_export(folder):
-    """Load the Oura export in folder into a new in-memory DuckDB database."""
-    return load_files(folder_files(folder))
-
-
 def load_files(files):
     """Load an Oura export's files into a new in-memory DuckDB database.
 
