@@ -104,7 +104,7 @@ def test_a_period_gives_each_sleep_measures_average_and_its_nights(con):
     assert count == 109
     assert second["rem_min"] == pytest.approx((47.169725, 109))
     assert second["sleep_score"][1] == 105
-    assert list(first) == list(second) and len(first) == len(MEASURES)
+    assert set(first) == set(second) == set(MEASURES)  # GROUP BY gives no set order
 
 
 def test_a_period_of_one_night_or_none(con):
