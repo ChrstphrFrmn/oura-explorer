@@ -1,9 +1,11 @@
-"""Smoke tests: page 1 runs from top to bottom, for every sleep measure."""
+"""Smoke tests: page 1 runs from top to bottom, for every sleep measure, and so does
+page 2."""
 
 import csv
 import io
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from html import escape
@@ -14,7 +16,7 @@ from streamlit.testing.v1 import AppTest
 from oura_explorer.advanced_wording import MARK, NO_RESULT, NO_TABLE
 from oura_explorer.export import Export
 from oura_explorer.load import folder_files
-from oura_explorer.wording import HIDDEN, MEASURES, SHORT_HEAD, short_line
+from oura_explorer.wording import HIDDEN, MEASURES, PICK_PERIODS, SHORT_HEAD, short_line
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 
@@ -288,3 +290,72 @@ def test_a_row_without_a_result_says_so_in_its_window():
     (window,) = advanced_html(app)
     assert escape(NO_TABLE) in window
     assert window.count(NO_RESULT) == 5
+
+
+def page_html(app):
+    """Every HTML part the run drew, as one text."""
+    return " ".join(html.proto.body for html in app.get("html"))
+
+
+def test_page_2_opens_blank_until_both_periods_are_picked():
+    """Compare periods opens with no dates (his call, Dec 12). One period picked shows
+    its nights; the table, a row for each sleep measure, waits for both."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.exception
+    assert [len(picker.value) for picker in app.date_input] == [0, 0]
+    assert PICK_PERIODS in page_html(app) and "<table" not in page_html(app)
+    app.date_input[0].set_value((date(2026, 1, 3), date(2026, 6, 12))).run()
+    assert "160 nights" in page_html(app) and "<table" not in page_html(app)
+    app.date_input[1].set_value((date(2026, 6, 13), date(2026, 9, 29))).run()
+    assert page_html(app).count("<tr>") == 1 + len(MEASURES)
+
+
+def test_page_2_shows_his_split_with_the_change_and_the_sleep_score_note():
+    """His split (Dec 11): the numbers in dec11/data/page2_numbers.csv."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    app.date_input[0].set_value((date(2026, 1, 3), date(2026, 6, 12)))
+    app.date_input[1].set_value((date(2026, 6, 13), date(2026, 9, 29))).run()
+    assert not app.exception
+    page = page_html(app)
+    for row in [
+        ("REM sleep", "51.4 min", "47.2 min", "−4.2 min"),
+        ("Time asleep", "4.7 h", "4.9 h", "+12 min"),
+        ("Final wake-up time", "12:53 AM", "1:50 AM", "+57 min"),
+        ("Sleep score", "61.5", "64.4", "+2.9 points"),
+        ("Sleep efficiency", "88.2%", "88.1%", "−0.1 points"),
+    ]:
+        assert f"<tr><td>{'</td><td>'.join(row)}</td></tr>" in page
+    assert "160 nights" in page and "109 nights" in page
+    assert "Sleep score: 156 and 105 nights. Oura gave no score on some nights." in page
+
+
+def test_page_1_keeps_its_sleep_measure_while_page_2_is_open():
+    """Going to page 2 and back keeps the sleep measure and the direction picked."""
+    app = AppTest.from_file("../app.py", default_timeout=60).run()
+    app.selectbox(key="outcome").select("average_hrv")
+    app.session_state["direction"] = "Downstream"
+    app.run()
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.selectbox and not app.exception
+    app.session_state["page"] = "One outcome"
+    app.run()
+    assert app.selectbox(key="outcome").value == "average_hrv"
+    assert app.session_state["direction"] == "Downstream"
+
+
+def test_page_2_works_on_an_upload_too():
+    """A 45-night upload: page 2 opens blank on it too, and compares its nights."""
+    app = AppTest.from_file("../app.py", default_timeout=60)
+    app.session_state["uploaded"] = uploaded("2026-08-16")
+    app.session_state["page"] = "Compare periods"
+    app.run()
+    assert not app.exception and PICK_PERIODS in page_html(app)
+    app.date_input[0].set_value((date(2026, 8, 16), date(2026, 9, 7)))
+    app.date_input[1].set_value((date(2026, 9, 8), date(2026, 9, 29))).run()
+    assert not app.exception
+    assert "23 nights" in page_html(app) and "22 nights" in page_html(app)

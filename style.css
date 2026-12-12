@@ -9,7 +9,7 @@
   width: 1280px; max-width: none; margin: 0 auto;
   zoom: min(100vw / 1280px, 100vh / 720px);
 }
-.st-key-top, .st-key-linked, .st-key-box3 {
+.st-key-top, .st-key-linked, .st-key-box3, .st-key-periods_top, .st-key-periods {
   background: #FFFFFF;
   border: 1px solid #E3E6EC;
   border-radius: 14px;
@@ -107,6 +107,44 @@
 .st-key-outcome input { text-overflow: ellipsis; }
 /* No buttons over the charts: Fullscreen showed a chart alone, at its small size. */
 [data-testid="stElementToolbar"] { display: none; }
+
+/* The page switch beside the logo (his pick, Dec 11: Look A's switch), stacked to fit
+   the space page 1 had free right of the logo, reaching into the gap after the logo's
+   column, so nothing on page 1 moved. Styled like Upstream | Downstream. */
+.st-key-brand_row { flex: none; width: calc(100% + 24px); max-width: none; }
+.st-key-brand_row [data-testid="stElementContainer"] { width: auto; flex: none; }
+.st-key-page [role="radiogroup"] {
+  flex-direction: column; gap: 2px; padding: 3px; background: #ECEEF2; border-radius: 9px;
+}
+.st-key-page button {
+  border: 0 !important; border-radius: 7px !important; min-height: 19px; height: 19px;
+  padding: 0 5px; background: transparent; justify-content: flex-start;
+}
+.st-key-page button p { font-size: 11.5px; font-weight: 600; color: #545C6B; white-space: nowrap; }
+.st-key-page button[aria-checked="true"] {
+  background: #FFFFFF; box-shadow: 0 1px 2px rgba(22, 27, 38, 0.12);
+}
+.st-key-page button[aria-checked="true"] p { color: #161B26; }
+
+/* Page 2, Compare periods (his pick, Dec 11: Look A): the two periods, then one table. */
+.st-key-periods_top { padding: 8px 18px 12px; }
+.st-key-periods { padding: 14px 20px 12px; }
+.st-key-periods_top .export { text-align: right; }
+.period { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.nights { font-size: 12.5px; color: #545C6B; white-space: nowrap; }
+.st-key-pickers input { font-size: 13px; }
+.st-key-periods h2 { margin: 0 0 8px; font: 700 17px "Space Grotesk", Inter, sans-serif; }
+.st-key-periods .pick { margin: 0; font-size: 14px; color: #545C6B; }
+.periods { border-collapse: collapse; width: 100%; font-size: 14px; }
+.periods th {
+  text-align: right; vertical-align: bottom; padding: 4px 12px;
+  font-size: 12px; font-weight: 600; color: #545C6B; border-bottom: 1px solid #E3E6EC;
+}
+.periods th small { display: block; font-size: 11.5px; font-weight: 400; }
+.periods td { text-align: right; padding: 8px 12px; border-bottom: 1px solid #F0F1F4; }
+.periods th:first-child, .periods td:first-child { text-align: left; }
+.periods td:first-child { font-weight: 600; }
+.periods td:last-child { color: #545C6B; }
 
 /* The upload window: what was read, or why it couldn't be. */
 .loaded, .not-read {

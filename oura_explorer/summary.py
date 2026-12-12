@@ -33,6 +33,19 @@ def monthly(con, measure):
     return con.cursor().execute(sql("monthly"), {"measure": measure}).df()
 
 
+def period(con, start, end):
+    """Page 2's numbers for the nights from start to end (both counted): how many
+    nights the period holds, and each sleep measure's average and the nights it has a
+    value on.
+
+    Returns the count and {measure: (average, nights)}. A measure with no value in the
+    period is left out, and every measure is when the period holds no nights.
+    """
+    rows = con.cursor().execute(sql("period"), {"start": start, "end": end}).fetchall()
+    count = rows[0][3] if rows else 0
+    return count, {measure: (average, nights) for measure, average, nights, _ in rows}
+
+
 def by_weekday(con, measure):
     """The average for each night of the week, and whether the nights clearly differ.
 
