@@ -100,9 +100,11 @@ class Factor(NamedTuple):
     without: str = ""
 
 
+# Normal lags when a schedule shifts (Dec 11). Two lines at most: box 3 has 4 px to
+# spare on sleep efficiency's earlier row.
 NORMAL = (
-    "Normal is your average bedtime over the 60 days before that night, "
-    "lately about {normal}."
+    "Normal is your 60-day average bedtime, lately about {normal}. "
+    "It lags when your schedule shifts."
 )
 FACTORS = {
     "later": Factor(
