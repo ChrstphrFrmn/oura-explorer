@@ -1,5 +1,6 @@
 -- Tables for the export files the site reads. Times are exact instants (TIMESTAMPTZ).
--- Sleep periods also keep the person's own clock time, taken from the export's UTC offset.
+-- Sleep periods also keep the person's own clock time, taken from the export's UTC
+-- offset.
 SET TimeZone = 'UTC';
 -- Nothing goes to disk: an export too big for memory fails instead of spilling over.
 SET temp_directory = '';

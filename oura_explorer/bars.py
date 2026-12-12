@@ -194,8 +194,9 @@ class Design:
         self.place = np.cumsum(self.moves) - 1  # a column's place among those that move
 
     def compare(self, Y):
-        """L Y, one column per column of Y. Running sums do it without a nights-by-nights
-        matrix: the nights a night is compared with sit next to it in date order."""
+        """L Y, one column per column of Y. Running sums do it without a
+        nights-by-nights matrix: the nights a night is compared with sit next to it in
+        date order."""
         r = self.reach
         Y = Y - Y.mean(axis=0)  # L takes nothing from a level, and the sums stay small
         running = np.zeros((len(Y) + 1, Y.shape[1]))
@@ -280,6 +281,7 @@ class Null:
     """
 
     def __init__(self, design, k):
+        """The fit without column k, which every made-up outcome for k reuses."""
         others = np.delete(np.arange(design.X.shape[1]), design.place[k])
         self.design, self.k = design, k
         self.U = design.C[:, others]
@@ -351,18 +353,6 @@ class Null:
 def coins(rng, shape):
     """A fair coin flip for every entry: +1 or -1."""
     return rng.integers(0, 2, size=shape, dtype=np.int8) * 2.0 - 1.0
-
-
-def fit_window(y, X, days, window=WINDOW):
-    """Compare nights up to `window` days apart: a slope through zero per column of X.
-
-    Fits every pair's changes (later night minus earlier). With window=math.inf every
-    two nights are a pair, which gives the same slopes as one regression with no time
-    control. Returns the slopes and their standard errors (see Design); a column that
-    doesn't change gets NaN. Raises LinAlgError when the columns that do change always
-    change together.
-    """
-    return Design(X, near(days, window), days).fit(y)
 
 
 def paired_yes_nights(x, days, window=WINDOW):

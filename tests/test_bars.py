@@ -18,7 +18,6 @@ from oura_explorer.bars import (
     day_numbers,
     estimate,
     every_way,
-    fit_window,
     held,
     held_columns,
     in_a_pair,
@@ -31,9 +30,10 @@ from oura_explorer.bars import (
     pairs,
     partners,
     steady,
+    WINDOW,
 )
 from oura_explorer.downstream import downstream
-from oura_explorer.load import load_export
+from oura_explorer.load import folder_files, load_files
 
 DEMO_EXPORT = Path(__file__).parent.parent / "demo-data"
 # The normal curve's line for p < 0.05: a quick screen in the clock-only test, which
@@ -58,6 +58,16 @@ REM_TERMS = {
     "bb_hr": (0.99, "No clear link"),
     "bb_steps_k": (1.56, "No clear link"),
 }
+
+
+def fit_window(y, X, days, window=WINDOW):
+    """The site's fit for nights up to window days apart: a slope through zero per
+    column of X, and its standard error (see Design). With window=math.inf every two
+    nights are compared, which gives the same slopes as one regression with no time
+    control."""
+    return Design(X, near(days, window), days).fit(y)
+
+
 REM_TERMS_WITHOUT_WORKOUTS = {
     "last_sleep_h": (-1.79, "No clear link"),
     "weekend": (-1.71, "No clear link"),
@@ -78,7 +88,7 @@ REM_TERMS_WITHOUT_WORKOUTS = {
 @pytest.fixture(scope="module")
 def demo_con():
     """The demo export, loaded."""
-    return load_export(DEMO_EXPORT)
+    return load_files(folder_files(DEMO_EXPORT))
 
 
 @pytest.fixture(scope="module")
@@ -379,7 +389,7 @@ def test_a_clock_only_signal_shows_no_link_before_bed(demo_con, demo):
 
 def test_bar_nights_are_the_nights_a_bar_uses():
     """The nights behind REM's nap bar: as many as the bar reports, 32 after a nap."""
-    nightly = nightly_frame(load_export(DEMO_EXPORT))
+    nightly = nightly_frame(load_files(folder_files(DEMO_EXPORT)))
     corr = lookalikes(nightly)
     found = linked_bars(nightly, "rem_min")["napped"]
     nights, lost = bar_nights(nightly, "rem_min", "napped", corr)
@@ -416,9 +426,9 @@ def like_the_day_before(rng, days, outcomes, r):
 
 @pytest.fixture(scope="module")
 def noise_results(demo):
-    """Bedtime regularity on 300 made-up sleep measures with no link, of two kinds: plain
-    noise, and noise as alike from one day to the next as 0.5. Each result's odds come
-    from 999 made-up outcomes (the site uses 10,000), to keep the test quick."""
+    """Bedtime regularity on 300 made-up sleep measures with no link, of two kinds:
+    plain noise, and noise as alike from one day to the next as 0.5. Each result's odds
+    come from 999 made-up outcomes (the site uses 10,000), to keep the test quick."""
     design = regularity_design(demo)
     rng = np.random.default_rng(395)
     kinds = {
